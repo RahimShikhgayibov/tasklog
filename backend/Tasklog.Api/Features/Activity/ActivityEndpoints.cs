@@ -140,7 +140,7 @@ public static class ActivityEndpoints
         return query;
     }
 
-    private static ActivityDto ToDto(ActivityEntry e) => new(
+    internal static ActivityDto ToDto(ActivityEntry e) => new(
         e.Id, e.Timestamp, e.EntityType, e.EntityId, e.TaskId, e.Title, e.ParentTitle, e.Action, Changes(e));
 
     private static IReadOnlyList<FieldChange> Changes(ActivityEntry e)

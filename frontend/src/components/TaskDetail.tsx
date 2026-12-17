@@ -4,6 +4,7 @@ import { useActivity, useCategories, useTask, useTaskMutations } from "../api/ho
 import type { Priority, Recurrence, Task, UpdateTaskInput } from "../api/types";
 import { formatTime, fromLocalInputValue, toLocalInputValue } from "../lib/dates";
 import { describeAction, describeChange, PRIORITIES, RECURRENCES } from "../lib/labels";
+import { isNoopPatch } from "../lib/taskCache";
 import { CheckIcon, CloseIcon, PlusIcon, TrashIcon } from "./Icons";
 
 interface Props {
@@ -29,18 +30,6 @@ export function TaskDetail({ taskId, onClose }: Props) {
   return <DetailForm key={task.id} task={task} onClose={onClose} />;
 }
 
-function toInput(t: Task): UpdateTaskInput {
-  return {
-    title: t.title,
-    description: t.description,
-    priority: t.priority,
-    dueAt: t.dueAt,
-    categoryId: t.categoryId,
-    tags: t.tags,
-    recurrence: t.recurrence,
-  };
-}
-
 function DetailForm({ task, onClose }: { task: Task; onClose: () => void }) {
   const { data: categories = [] } = useCategories();
   const m = useTaskMutations();
@@ -51,10 +40,11 @@ function DetailForm({ task, onClose }: { task: Task; onClose: () => void }) {
   const [due, setDue] = useState(toLocalInputValue(task.dueAt));
   const [newSub, setNewSub] = useState("");
 
+  // Only the changed fields are passed; the full PUT body is built from the
+  // newest copy of the task right before it is sent (see useTaskMutations).
   const save = (patch: Partial<UpdateTaskInput>) => {
-    const input = { ...toInput(task), ...patch };
-    if (JSON.stringify(input) === JSON.stringify(toInput(task))) return; // nothing changed
-    m.update.mutate({ id: task.id, input });
+    if (isNoopPatch(task, patch)) return; // nothing changed
+    m.update.mutate({ id: task.id, patch, base: task });
   };
 
   const saveTitle = () => {
@@ -81,7 +71,13 @@ function DetailForm({ task, onClose }: { task: Task; onClose: () => void }) {
   };
 
   const doneSubs = task.subTasks.filter((s) => s.isDone).length;
-  const error = m.update.error ?? m.addSubTask.error ?? m.complete.error;
+  const error =
+    m.update.error ??
+    m.complete.error ??
+    m.reopen.error ??
+    m.addSubTask.error ??
+    m.updateSubTask.error ??
+    m.removeSubTask.error;
 
   return (
     <aside className="detail card" aria-label="Tapşırıq detalları">

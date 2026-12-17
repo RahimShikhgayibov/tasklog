@@ -80,6 +80,6 @@ public static class JournalEndpoints
 
     private static string? Clean(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
 
-    private static JournalDto ToDto(JournalEntry j) =>
+    internal static JournalDto ToDto(JournalEntry j) =>
         new(j.Date, j.Done, j.Learned, j.Blockers, j.TomorrowPlan, j.MinutesSpent, j.UpdatedAt);
 }

@@ -9,6 +9,7 @@ using Tasklog.Api.Data;
 using Tasklog.Api.Features.Activity;
 using Tasklog.Api.Features.Auth;
 using Tasklog.Api.Features.Categories;
+using Tasklog.Api.Features.Export;
 using Tasklog.Api.Features.Journal;
 using Tasklog.Api.Features.Stats;
 using Tasklog.Api.Features.Tasks;
@@ -166,7 +167,11 @@ api.MapCategoryEndpoints();
 api.MapActivityEndpoints();
 api.MapJournalEndpoints();
 api.MapStatsEndpoints();
+api.MapExportEndpoints();
 
+// Public, and must never touch the database: an uptime pinger calls it every
+// few minutes to keep the free instance awake, and the free Neon database
+// would otherwise never get to sleep (its compute hours would run out).
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 
 // Unknown /api/... → 404; any other path → the React app (client-side routing).

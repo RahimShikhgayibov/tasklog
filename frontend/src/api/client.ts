@@ -148,4 +148,7 @@ export const api = {
   },
 
   stats: (from: string, to: string) => request<Stats>(`/stats${qs({ from, to })}`),
+
+  /** Everything (tasks, categories, journal, history) as one JSON file — a download link. */
+  backupUrl: "/api/export",
 };
