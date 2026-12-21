@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Tasklog.Api.Data;
 using Tasklog.Api.Domain;
+using Tasklog.Api.Features.Planner;
 
 namespace Tasklog.Api.Features.Telegram;
 
@@ -117,14 +118,18 @@ public sealed class BotScheduler(
             var lastSent = kind == BotMessageKind.MorningBrief ? state.LastMorningBriefOn : state.LastEveningSummaryOn;
             if (lastSent == today) return;
 
-            var agenda = await TodayAgenda.LoadAsync(db, now, Tz, ct);
             if (kind == BotMessageKind.MorningBrief)
             {
-                await telegram.SendMessageAsync(chatId, BotTexts.MorningBrief(agenda, Tz), null, ct);
+                // Plan the day first, in the same scope (one database opening). A failed plan
+                // must not cost the brief: it then goes out without the plan.
+                var plan = await TryPlanAsync(scope.ServiceProvider, now, ct);
+                var agenda = await TodayAgenda.LoadAsync(db, now, Tz, ct);
+                await telegram.SendMessageAsync(chatId, BotTexts.MorningBrief(agenda, Tz, plan), null, ct);
                 state.LastMorningBriefOn = today;
             }
             else
             {
+                var agenda = await TodayAgenda.LoadAsync(db, now, Tz, ct);
                 var startOfToday = BotTexts.StartOfDayUtc(today, Tz);
                 var completedToday = await db.Tasks.CountAsync(t => t.IsCompleted && t.CompletedAt >= startOfToday, ct);
                 var (html, keyboard) = BotTexts.EveningSummary(today, completedToday, agenda.Tasks.Count);
@@ -139,6 +144,22 @@ public sealed class BotScheduler(
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             log.LogError(ex, "Telegram {Kind} failed", kind);
+        }
+    }
+
+    private async Task<DayPlanView?> TryPlanAsync(IServiceProvider services, DateTime now, CancellationToken ct)
+    {
+        try
+        {
+            return await services.GetRequiredService<DayPlanService>().PlanDayAsync(now, Tz, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            log.LogError(ex, "Day plan failed; the morning brief goes out without it");
+            // Drop the half-made plan, but keep BotState tracked: its "sent today" date is saved after the brief.
+            foreach (var entry in services.GetRequiredService<AppDbContext>().ChangeTracker.Entries<TaskItem>().ToList())
+                entry.State = EntityState.Detached;
+            return null;
         }
     }
 

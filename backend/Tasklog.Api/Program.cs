@@ -12,6 +12,7 @@ using Tasklog.Api.Features.Categories;
 using Tasklog.Api.Features.Export;
 using Tasklog.Api.Features.Journal;
 using Tasklog.Api.Features.Stats;
+using Tasklog.Api.Features.Planner;
 using Tasklog.Api.Features.Tasks;
 using Tasklog.Api.Features.Telegram;
 
@@ -29,6 +30,10 @@ if (!string.IsNullOrWhiteSpace(port))
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<ActivityLogInterceptor>();
 builder.Services.AddScoped<TaskOperations>();
+// Day planner: numbers from the optional "Planner" section (read on first use), no calendar yet.
+builder.Services.AddSingleton(sp => PlannerOptions.FromConfiguration(sp.GetRequiredService<IConfiguration>()));
+builder.Services.AddSingleton<IBusySource, NoBusySource>();
+builder.Services.AddScoped<DayPlanService>();
 
 builder.Services.AddDbContext<AppDbContext>((sp, options) =>
 {

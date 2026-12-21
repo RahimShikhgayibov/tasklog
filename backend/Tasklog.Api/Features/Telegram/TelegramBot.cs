@@ -3,6 +3,7 @@ using System.Text;
 using Microsoft.EntityFrameworkCore;
 using Tasklog.Api.Data;
 using Tasklog.Api.Domain;
+using Tasklog.Api.Features.Planner;
 using Tasklog.Api.Features.Tasks;
 
 namespace Tasklog.Api.Features.Telegram;
@@ -15,6 +16,8 @@ namespace Tasklog.Api.Features.Telegram;
 public sealed class TelegramBot(
     AppDbContext db,
     TaskOperations tasks,
+    DayPlanService planner,
+    PlannerOptions plannerOptions,
     ITelegramClient telegram,
     TelegramSettings settings,
     TimeProvider clock,
@@ -115,8 +118,17 @@ public sealed class TelegramBot(
                 await telegram.SendMessageAsync(chatId, listHtml, listKeyboard, ct);
                 break;
 
+            case "/plan":
+                // Re-plans (started and still valid blocks stay) and shows the day.
+                var plan = await planner.PlanDayAsync(Now, Tz, ct);
+                await telegram.SendMessageAsync(chatId, BotTexts.Plan(plan, Tz), null, ct);
+                break;
+
             case "/indi":
-                var (nowHtml, nowKeyboard) = BotTexts.Now(await TodayAsync(ct), Tz);
+                // The running block, else the next one; without a plan, the first task of the day.
+                var (nowHtml, nowKeyboard) = await planner.CurrentOrNextAsync(Now, Tz, ct) is var (block, isCurrent)
+                    ? BotTexts.NowBlock(block, isCurrent, Now, Tz, plannerOptions)
+                    : BotTexts.Now(await TodayAsync(ct), Tz, plannerOptions);
                 await telegram.SendMessageAsync(chatId, nowHtml, nowKeyboard, ct);
                 break;
 
@@ -159,7 +171,7 @@ public sealed class TelegramBot(
             }
 
             var category = task.CategoryId is { } id ? names.GetValueOrDefault(id) : null;
-            var (html, keyboard) = BotTexts.Created(task, category, Now, Tz);
+            var (html, keyboard) = BotTexts.Created(task, category, Now, Tz, plannerOptions);
             await telegram.SendMessageAsync(chatId, html, keyboard, ct);
         }
     }
@@ -205,6 +217,7 @@ public sealed class TelegramBot(
             "dl" => DoneFromListAsync(id, ct),
             "t" => TomorrowAsync(id, ct),
             "u" => UndoAsync(id, ct),
+            "k" => ToggleKindAsync(id, ct),
             _ => Task.FromResult(new ButtonResult("Bu düymə artıq işləmir.", null))
         };
     }
@@ -247,6 +260,23 @@ public sealed class TelegramBot(
         var due = BotTexts.TomorrowSameTime(task.DueAt, Now, Tz);
         await tasks.SetDueAsync(id, due, ct);
         return new ButtonResult("Sabaha keçdi ⏭️", $"⏭️ Sabaha keçdi: {title} · {BotTexts.Due(due, Now, Tz)}");
+    }
+
+    /// <summary>"🎯 Dərin" / "⚡ Vacib" under a new task: switch the kind and redraw the message.</summary>
+    private async Task<ButtonResult> ToggleKindAsync(Guid id, CancellationToken ct)
+    {
+        var current = await tasks.FindAsync(id, ct);
+        if (current is null) return Gone();
+
+        var task = await tasks.SetKindAsync(id, current.Kind == TaskKind.Deep ? TaskKind.Quick : TaskKind.Deep, ct);
+        if (task is null) return Gone();
+
+        var category = task.CategoryId is { } catId
+            ? await db.Categories.AsNoTracking().Where(c => c.Id == catId).Select(c => c.Name).FirstOrDefaultAsync(ct)
+            : null;
+        var (html, keyboard) = BotTexts.Created(task, category, Now, Tz, plannerOptions);
+        var toast = task.Kind == TaskKind.Deep ? "🎯 Dərin fokus" : "⚡ Vacib iş";
+        return new ButtonResult(toast, html, keyboard);
     }
 
     private async Task<ButtonResult> UndoAsync(Guid id, CancellationToken ct)
