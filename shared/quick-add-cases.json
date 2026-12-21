@@ -1,0 +1,71 @@
+{
+  "about": "Quick-add cases shared by frontend/src/lib/quickAdd.test.ts (Vitest) and backend QuickAddParserTests (xUnit). Times are local wall-clock times without a zone: 'now' is Wednesday 4 Nov 2026, 13:00. Fields left out of 'expected' must be empty.",
+  "now": "2026-11-04T13:00:00",
+  "timeZone": "Asia/Baku",
+  "categories": [
+    { "id": "c-is", "name": "İş", "color": "#3451D1" },
+    { "id": "c-tehsil", "name": "Təhsil", "color": "#C2410C" }
+  ],
+  "cases": [
+    {
+      "name": "leaves plain text alone",
+      "input": "Hesabat hazırla",
+      "expected": { "title": "Hesabat hazırla", "tags": [] }
+    },
+    {
+      "name": "parses everything from the placeholder example",
+      "input": "Hesabat hazırla sabah 15:00 #iş !yüksək",
+      "expected": { "title": "Hesabat hazırla", "tags": ["iş"], "priority": "High", "dueAt": "2026-11-05T15:00:00" }
+    },
+    {
+      "name": "matches a category by name, case-insensitively with Azerbaijani İ",
+      "input": "Code review @iş",
+      "expected": { "title": "Code review", "tags": [], "category": "İş" }
+    },
+    {
+      "name": "keeps an unknown @category in the title",
+      "input": "Zəng et @ailə",
+      "expected": { "title": "Zəng et @ailə", "tags": [] }
+    },
+    {
+      "name": "a day without a time means end of that day",
+      "input": "Kitab oxu bu gün",
+      "expected": { "title": "Kitab oxu", "tags": [], "dueAt": "2026-11-04T23:59:00" }
+    },
+    {
+      "name": "a time without a day means today",
+      "input": "Zəng 18:30",
+      "expected": { "title": "Zəng", "tags": [], "dueAt": "2026-11-04T18:30:00" }
+    },
+    {
+      "name": "parses a dd.mm date",
+      "input": "İmtahan 20.11",
+      "expected": { "title": "İmtahan", "tags": [], "dueAt": "2026-11-20T23:59:00" }
+    },
+    {
+      "name": "parses a dd.mm.yyyy date with a time",
+      "input": "Viza 05.01.2027 10:00",
+      "expected": { "title": "Viza", "tags": [], "dueAt": "2027-01-05T10:00:00" }
+    },
+    {
+      "name": "ignores impossible dates",
+      "input": "Test 31.02",
+      "expected": { "title": "Test", "tags": [] }
+    },
+    {
+      "name": "parses recurrence without leaving 'gün' behind",
+      "input": "İngilis dili — 20 söz hər gün 09:00 #english",
+      "expected": { "title": "İngilis dili — 20 söz", "tags": ["english"], "recurrence": "Daily", "dueAt": "2026-11-04T09:00:00" }
+    },
+    {
+      "name": "supports short priority forms and several tags",
+      "input": "Deploy !1 #devops #backend",
+      "expected": { "title": "Deploy", "tags": ["devops", "backend"], "priority": "High" }
+    },
+    {
+      "name": "does not treat words that merely contain 'sabah' as a day",
+      "input": "Sabahlıq idman",
+      "expected": { "title": "Sabahlıq idman", "tags": [] }
+    }
+  ]
+}

@@ -1,0 +1,228 @@
+using System.Globalization;
+using System.Text;
+using Microsoft.EntityFrameworkCore;
+using Tasklog.Api.Common;
+using Tasklog.Api.Data;
+using Tasklog.Api.Domain;
+
+namespace Tasklog.Api.Features.Telegram;
+
+/// <summary>
+/// The open tasks due by the end of the user's day (overdue ones included),
+/// in the order the bot shows them: overdue first, then by deadline, then by
+/// priority (highest first).
+/// </summary>
+public sealed record TodayAgenda(IReadOnlyList<TaskItem> Tasks, int OverdueCount, DateTime NowUtc)
+{
+    public bool IsOverdue(TaskItem t) => t.DueAt < NowUtc;
+
+    /// <param name="day">Whose end to count to; default the user's today.</param>
+    public static async Task<TodayAgenda> LoadAsync(
+        AppDbContext db, DateTime nowUtc, TimeZoneInfo tz, CancellationToken ct, DateOnly? day = null)
+    {
+        var endOfToday = BotTexts.StartOfDayUtc((day ?? BotTexts.LocalDate(nowUtc, tz)).AddDays(1), tz);
+
+        var tasks = await db.Tasks.AsNoTracking()
+            .Where(t => !t.IsCompleted && t.DueAt != null && t.DueAt < endOfToday)
+            .ToListAsync(ct);
+
+        var ordered = tasks
+            .OrderBy(t => t.DueAt < nowUtc ? 0 : 1)
+            .ThenBy(t => t.DueAt)
+            .ThenByDescending(t => t.Priority)
+            .ThenBy(t => t.CreatedAt)
+            .ToList();
+
+        return new TodayAgenda(ordered, ordered.Count(t => t.DueAt < nowUtc), nowUtc);
+    }
+}
+
+/// <summary>Everything the bot says. HTML (parse_mode HTML): user text always goes through <see cref="Escape"/>.</summary>
+public static class BotTexts
+{
+    public const int MaxLinesPerMessage = 20;
+    public const int MaxListButtons = 10;
+    public const int BriefTaskCount = 5;
+
+    public const string NothingOpenToday = "Bu gün üçün açıq iş yoxdur 🎉";
+
+    public static readonly string Welcome =
+        "Salam! 👋 Mən Tasklog botuyam.\n" +
+        "• Mətn yaz — hər sətir bir tapşırıq olur, məs. <code>Hesabat hazırla sabah 15:00 !yüksək</code>\n" +
+        "• /bugun — bu günün işləri\n" +
+        "• /indi — indi nə edim?";
+
+    // ------------------------------------------------------------ building blocks
+
+    /// <summary>The three characters Telegram's HTML mode needs escaped.</summary>
+    public static string Escape(string s) => s.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;");
+
+    public static string Short(string s, int max) => s.Length <= max ? s : s[..(max - 1)].TrimEnd() + "…";
+
+    public static DateTime ToLocal(DateTime utc, TimeZoneInfo tz) =>
+        TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), tz);
+
+    public static DateOnly LocalDate(DateTime utc, TimeZoneInfo tz) => TimeZoneResolver.LocalDate(utc, tz);
+
+    public static DateTime StartOfDayUtc(DateOnly day, TimeZoneInfo tz) => TimeZoneResolver.StartOfDayUtc(day, tz);
+
+    public static DateTime LocalToUtc(DateOnly day, TimeOnly time, TimeZoneInfo tz) =>
+        TimeZoneInfo.ConvertTimeToUtc(day.ToDateTime(time, DateTimeKind.Unspecified), tz);
+
+    /// <summary>23:59 is how a deadline "some time that day" is stored (quick-add's day without a time).</summary>
+    public static readonly TimeOnly EndOfDay = new(23, 59);
+
+    /// <summary>"bu gün 15:00", "sabah", "dünən 10:00", "05.01", "05.01.2027 10:00".</summary>
+    public static string Due(DateTime dueUtc, DateTime nowUtc, TimeZoneInfo tz)
+    {
+        var local = ToLocal(dueUtc, tz);
+        var day = DateOnly.FromDateTime(local);
+        var today = LocalDate(nowUtc, tz);
+
+        var dayText = (day.DayNumber - today.DayNumber) switch
+        {
+            0 => "bu gün",
+            1 => "sabah",
+            -1 => "dünən",
+            _ when day.Year == today.Year => day.ToString("dd.MM", CultureInfo.InvariantCulture),
+            _ => day.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture)
+        };
+
+        var time = TimeOnly.FromDateTime(local);
+        return time == EndOfDay ? dayText : $"{dayText} {time:HH\\:mm}";
+    }
+
+    public static string Priority(Priority p) => p switch
+    {
+        Domain.Priority.High => "🔴 yüksək",
+        Domain.Priority.Low => "aşağı",
+        _ => "orta"
+    };
+
+    public static string? Recurrence(Recurrence r) => r switch
+    {
+        Domain.Recurrence.Daily => "🔁 hər gün",
+        Domain.Recurrence.Weekdays => "🔁 iş günləri",
+        Domain.Recurrence.Weekly => "🔁 hər həftə",
+        Domain.Recurrence.Monthly => "🔁 hər ay",
+        _ => null
+    };
+
+    private static string Capitalize(string s) =>
+        s.Length == 0 ? s : char.ToUpper(s[0], CultureInfo.InvariantCulture) + s[1..];
+
+    /// <summary>"<b>Hesabat</b> · Sabah 15:00 · 🔴 yüksək · İş · 🔁 hər gün · #iş"</summary>
+    public static string TaskLine(TaskItem t, string? categoryName, DateTime nowUtc, TimeZoneInfo tz, int maxTitle = 300)
+    {
+        var parts = new List<string> { $"<b>{Escape(Short(t.Title, maxTitle))}</b>" };
+        if (t.DueAt is { } due) parts.Add(Capitalize(Due(due, nowUtc, tz)));
+        parts.Add(Priority(t.Priority));
+        if (categoryName is not null) parts.Add(Escape(categoryName));
+        if (Recurrence(t.Recurrence) is { } r) parts.Add(r);
+        if (t.Tags.Count > 0) parts.Add(Escape(string.Join(" ", t.Tags.Select(tag => "#" + tag))));
+        return string.Join(" · ", parts);
+    }
+
+    // ------------------------------------------------------------ buttons (callback_data ≤ 64 bytes)
+
+    public static InlineButton DoneButton(Guid id) => new("✅ Bitdi", $"d:{id}");
+    public static InlineButton TomorrowButton(Guid id) => new("⏭️ Sabah", $"t:{id}");
+    public static InlineButton UndoButton(Guid id) => new("↩️ Geri al", $"u:{id}");
+    /// <summary>Carries the summary's own day, so a press after midnight still moves that day's tasks.</summary>
+    public static InlineButton MoveRestButton(DateOnly day) =>
+        new("⏭️ Qalanları sabaha keçir", $"r:{day.ToString(DayFormat, CultureInfo.InvariantCulture)}");
+
+    public const string DayFormat = "yyyy-MM-dd";
+
+    /// <summary>A ✅ button in the /bugun list: completes the task and redraws the list.</summary>
+    public static InlineButton ListDoneButton(TaskItem t) => new($"✅ {Short(t.Title, 28)}", $"dl:{t.Id}");
+
+    // ------------------------------------------------------------ messages
+
+    public static (string Html, InlineKeyboard Keyboard) Created(TaskItem t, string? categoryName, DateTime nowUtc, TimeZoneInfo tz) =>
+        ($"🆕 {TaskLine(t, categoryName, nowUtc, tz)}",
+         InlineKeyboard.Row(DoneButton(t.Id), TomorrowButton(t.Id), UndoButton(t.Id)));
+
+    /// <summary>/bugun: the list plus one ✅ button per task (at most 10).</summary>
+    public static (string Html, InlineKeyboard? Keyboard) TodayList(TodayAgenda agenda, TimeZoneInfo tz)
+    {
+        if (agenda.Tasks.Count == 0) return (NothingOpenToday, null);
+
+        var sb = new StringBuilder($"📋 <b>Bu gün: {agenda.Tasks.Count} iş</b>");
+        if (agenda.OverdueCount > 0) sb.Append($" ({agenda.OverdueCount} gecikən)");
+        sb.Append('\n');
+
+        var shown = agenda.Tasks.Take(MaxListButtons).ToList();
+        foreach (var t in shown) sb.Append('\n').Append(ListItem(agenda, t, tz));
+
+        var rest = agenda.Tasks.Count - shown.Count;
+        if (rest > 0) sb.Append($"\n+{rest} daha");
+
+        return (sb.ToString(), InlineKeyboard.Column(shown.Select(ListDoneButton)));
+    }
+
+    private static string ListItem(TodayAgenda agenda, TaskItem t, TimeZoneInfo tz)
+    {
+        var marker = agenda.IsOverdue(t) ? "⚠️" : "•";
+        var line = $"{marker} {Escape(Short(t.Title, 80))}";
+        var due = Due(t.DueAt!.Value, agenda.NowUtc, tz);
+        if (due != "bu gün") line += $" — {due.Replace("bu gün ", "")}";
+        if (t.Priority == Domain.Priority.High) line += " 🔴";
+        return line;
+    }
+
+    /// <summary>/indi: the one task to do now, or null when there is none.</summary>
+    public static TaskItem? PickNow(TodayAgenda agenda) => agenda.Tasks.FirstOrDefault();
+
+    public static (string Html, InlineKeyboard? Keyboard) Now(TodayAgenda agenda, TimeZoneInfo tz)
+    {
+        if (PickNow(agenda) is not { } t) return (NothingOpenToday, null);
+
+        var head = agenda.IsOverdue(t) ? "👉 İndi bunu et (gecikir):" : "👉 İndi bunu et:";
+        return ($"{head}\n{TaskLine(t, null, agenda.NowUtc, tz)}", InlineKeyboard.Row(DoneButton(t.Id), TomorrowButton(t.Id)));
+    }
+
+    public static string MorningBrief(TodayAgenda agenda, TimeZoneInfo tz)
+    {
+        if (agenda.Tasks.Count == 0)
+            return "Sabahın xeyir ☀️ Bu gün üçün planlanmış iş yoxdur.";
+
+        var sb = new StringBuilder($"Sabahın xeyir ☀️ Bu gün <b>{agenda.Tasks.Count} iş</b>");
+        if (agenda.OverdueCount > 0) sb.Append($" ({agenda.OverdueCount} gecikən)");
+        sb.Append('\n');
+
+        foreach (var t in agenda.Tasks.Take(BriefTaskCount)) sb.Append('\n').Append(ListItem(agenda, t, tz));
+        if (agenda.Tasks.Count > BriefTaskCount) sb.Append($"\n+{agenda.Tasks.Count - BriefTaskCount} daha");
+
+        sb.Append("\n\n/indi — nədən başlayım?");
+        return sb.ToString();
+    }
+
+    public static (string Html, InlineKeyboard? Keyboard) EveningSummary(DateOnly day, int completedToday, int stillOpen) =>
+        ($"🌙 Bu gün <b>{completedToday} iş</b> tamamlandı. Açıq qalan: <b>{stillOpen}</b>",
+         stillOpen > 0 ? InlineKeyboard.Row(MoveRestButton(day)) : null);
+
+    /// <summary>"sabaha", "bu günə", "dünənə" or "24.12 tarixinə" — where tasks were moved to.</summary>
+    public static string MovedTo(DateOnly target, DateTime nowUtc, TimeZoneInfo tz) =>
+        (target.DayNumber - LocalDate(nowUtc, tz).DayNumber) switch
+        {
+            0 => "bu günə",
+            1 => "sabaha",
+            -1 => "dünənə",
+            _ => $"{target.ToString("dd.MM", CultureInfo.InvariantCulture)} tarixinə"
+        };
+
+    /// <summary>
+    /// "⏭️ Sabah": tomorrow (in the user's day) at the same clock time; a task
+    /// with no time (or no deadline) moves to tomorrow 23:59.
+    /// </summary>
+    public static DateTime TomorrowSameTime(DateTime? dueUtc, DateTime nowUtc, TimeZoneInfo tz) =>
+        SameTimeOn(LocalDate(nowUtc, tz).AddDays(1), dueUtc, tz);
+
+    /// <summary><paramref name="day"/> at the deadline's clock time; 23:59 when there is none.</summary>
+    public static DateTime SameTimeOn(DateOnly day, DateTime? dueUtc, TimeZoneInfo tz)
+    {
+        var time = dueUtc is { } due ? TimeOnly.FromDateTime(ToLocal(due, tz)) : EndOfDay;
+        return LocalToUtc(day, time, tz);
+    }
+}

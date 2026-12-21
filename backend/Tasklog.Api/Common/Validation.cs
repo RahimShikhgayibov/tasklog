@@ -7,6 +7,9 @@ public sealed class Validation
 
     public bool IsValid => _errors.Count == 0;
 
+    /// <summary>The first error message, for places that show one line (the Telegram bot).</summary>
+    public string? FirstError => _errors.Values.SelectMany(m => m).FirstOrDefault();
+
     public Validation Require(bool condition, string field, string message)
     {
         if (!condition) _errors[field] = [message];

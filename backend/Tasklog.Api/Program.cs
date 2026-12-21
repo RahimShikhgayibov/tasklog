@@ -13,6 +13,7 @@ using Tasklog.Api.Features.Export;
 using Tasklog.Api.Features.Journal;
 using Tasklog.Api.Features.Stats;
 using Tasklog.Api.Features.Tasks;
+using Tasklog.Api.Features.Telegram;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -27,6 +28,7 @@ if (!string.IsNullOrWhiteSpace(port))
 // ---------------------------------------------------------------- database
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<ActivityLogInterceptor>();
+builder.Services.AddScoped<TaskOperations>();
 
 builder.Services.AddDbContext<AppDbContext>((sp, options) =>
 {
@@ -105,6 +107,10 @@ builder.Services.AddRateLimiter(o =>
 builder.Services.ConfigureHttpJsonOptions(o =>
     o.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 
+// ---------------------------------------------------------------- Telegram bot
+// Off unless Telegram__BotToken is set (see README → Telegram botu).
+builder.Services.AddTelegramBot();
+
 builder.Services.AddProblemDetails();
 builder.Services.AddOpenApi();
 
@@ -168,6 +174,7 @@ api.MapActivityEndpoints();
 api.MapJournalEndpoints();
 api.MapStatsEndpoints();
 api.MapExportEndpoints();
+api.MapTelegramEndpoints(); // anonymous; checks Telegram's secret header instead
 
 // Public, and must never touch the database: an uptime pinger calls it every
 // few minutes to keep the free instance awake, and the free Neon database

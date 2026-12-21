@@ -6,6 +6,8 @@ WORKDIR /src/frontend
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci
 COPY frontend/ ./
+# The type check also reads the quick-add cases shared with the backend tests.
+COPY shared/ ../shared/
 RUN npm run build
 
 # ---- 2. Backend: publish (ReadyToRun → faster cold start on the small free instance)

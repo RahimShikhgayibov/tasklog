@@ -35,6 +35,49 @@ Bu addımlar bir dəfə edilir. Sonra `main`-ə hər push avtomatik deploy olunu
 
 **Şifrəni dəyişmək:** Render → Environment bölməsində `Auth__Password`-u dəyiş. Bütün cihazlardakı köhnə girişlər avtomatik etibarsız olur.
 
+## Telegram botu
+
+Telefonda bota yazdığın hər sətir Tasklog-da tapşırığa çevrilir. Bot səhər 08:30-da bu günün planını, axşam 21:00-da xülasəni göndərir. Düymələrlə tapşırığı tamamlamaq və ya sabaha keçirmək olur. Bot istəyə bağlıdır: aşağıdakı dəyərlər daxil edilməyibsə, app əvvəlki kimi işləyir.
+
+**Qurmaq (bir dəfə):**
+
+1. Telegram-da **@BotFather**-ə yaz → `/newbot` → bota ad ver. BotFather sənə **token** verəcək (`123456789:AA…` kimi).
+2. Telegram-da **@userinfobot**-a yaz. O, sənin **user id**-ni göstərəcək (yalnız rəqəmlər).
+3. Webhook üçün təsadüfi bir **secret** yarat. Kompüterdə PowerShell-də:
+   ```powershell
+   [guid]::NewGuid().ToString('N') + [guid]::NewGuid().ToString('N')
+   ```
+   (Git Bash-də: `openssl rand -hex 32`.) Yalnız `A-Z a-z 0-9 _ -` simvolları olmalıdır, 256 simvoldan uzun olmamalıdır.
+4. **Render → tasklog → Environment** bölməsində bu açarları əlavə et:
+
+   | Açar | Dəyər |
+   |---|---|
+   | `Telegram__BotToken` | 1-ci addımdakı token |
+   | `Telegram__AllowedUserId` | 2-ci addımdakı user id |
+   | `Telegram__WebhookSecret` | 3-cü addımdakı secret |
+   | `Telegram__PublicUrl` | app-in linki, məs. `https://tasklog-xxxx.onrender.com` |
+   | `Telegram__TimeZone` | istəyə görə; boşdursa `Asia/Baku` |
+
+   **Save** bas — Render app-i yenidən deploy edəcək. App açılanda bot özünü Telegram-a qeyd edir (webhook).
+5. Bota `/start` yaz. Bot salam verir və bundan sonra səhər/axşam mesajlarını bu söhbətə göndərir.
+6. (İstəyə görə) @BotFather → `/setcommands` → botu seç və yaz:
+   ```
+   bugun - Bu günün işləri
+   indi - İndi nə edim?
+   ```
+
+**Tokeni heç vaxt chat-ə, koda və ya commit-ə yazma.** Yalnız Render-in Environment bölməsinə. Token yayılıbsa, @BotFather → `/revoke` ilə yenisini al və Render-də dəyiş.
+
+**İstifadə:**
+- **Adi mətn** — hər boş olmayan sətir bir tapşırıqdır, [sürətli əlavə](#sürətli-əlavə) işarələri ilə (`Hesabat hazırla sabah 15:00 !yüksək @İş`). Bir mesajda ən çox 20 sətir. Hər tapşırığın altında düymələr: **✅ Bitdi**, **⏭️ Sabah**, **↩️ Geri al** (silir; tarixçədə qalır).
+- **/bugun** — gecikənlər və bu günün açıq işləri; hər birinin yanında ✅ düyməsi.
+- **/indi** — indi nə edim: ilk gecikən iş, yoxdursa bu günün ən erkən işi.
+- **08:30** — səhər brifinqi. **21:00** — axşam xülasəsi və **⏭️ Qalanları sabaha keçir** düyməsi (özü heç nəyi keçirmir).
+
+Bot yalnız `Telegram__AllowedUserId`-dəki istifadəçiyə cavab verir. Başqaları heç bir cavab almır.
+
+**Səhər/axşam mesajlarının vaxtında gəlməsi üçün app oyaq olmalıdır** (yuxarıdakı UptimeRobot `/health` ping-i). App yatmış olsa, mesaj app oyananda gəlir: səhər brifinqi 12:00-a qədər, axşam xülasəsi gecə yarısına qədər. Bot database-ə yalnız mesaj gələndə və göndəriş vaxtı baxır, ona görə Neon yatmağa davam edir.
+
 ## Lokal inkişaf
 
 Lazım olanlar: .NET 10 SDK, Node.js 22+, Docker.
@@ -107,9 +150,11 @@ Sürətli əlavə sətrində bu işarələr tanınır:
 | `15:00` | saat |
 | `hər gün` / `iş günləri` / `hər həftə` / `hər ay` | təkrar |
 
+Eyni parser serverdə də var (Telegram botu üçün): `QuickAddParser.cs`. İkisi də `shared/quick-add-cases.json`-dakı eyni hallarla test olunur. Parser-i dəyişəndə hər ikisini dəyiş və o fayla yeni hal əlavə et.
+
 ## API qısaca
 
-`/api/auth/login` və `/health` istisna olmaqla hamısı giriş tələb edir.
+`/api/auth/login`, `/api/telegram/webhook` və `/health` istisna olmaqla hamısı giriş tələb edir. Webhook-u Telegram çağırır və `X-Telegram-Bot-Api-Secret-Token` header-i ilə yoxlanılır.
 
 | Metod | Yol | Nə edir |
 |-------|-----|---------|
@@ -125,6 +170,7 @@ Sürətli əlavə sətrində bu işarələr tanınır:
 | GET / PUT | `/api/journal`, `/api/journal/{yyyy-MM-dd}` | gündəlik jurnal |
 | GET | `/api/stats?from=&to=` | statistika |
 | GET | `/api/export` | bütün data bir JSON faylında (backup) |
+| POST | `/api/telegram/webhook` | Telegram botu (bot söndürülübsə 404) |
 
 ## Struktur
 
@@ -133,12 +179,13 @@ backend/Tasklog.Api/
   Domain/       entity-lər və enum-lar
   Data/         AppDbContext, ActivityLogInterceptor, connection string
   Common/       TimeZoneResolver, Validation
-  Features/     Auth, Tasks, Categories, Activity, Journal, Stats
+  Features/     Auth, Tasks, Categories, Activity, Journal, Stats, Export, Telegram
 backend/Tasklog.Api.Tests/   inteqrasiya + unit testlər
 frontend/src/
   api/          fetch client, tiplər, React Query hook-ları
   lib/          tarix formatları, etiketlər, quick-add parser
   components/   Sidebar, TaskRow, TaskDetail, QuickAdd, ikonlar
   pages/        Login, Tasks, Log, Stats
+shared/quick-add-cases.json   hər iki quick-add parser-in ortaq test halları
 Dockerfile, render.yaml, docker-compose.yml, .github/workflows/ci.yml
 ```
