@@ -55,9 +55,20 @@ public sealed class BotScheduler(
             TimeSpan wait;
             while ((wait = atUtc - clock.GetUtcNow().UtcDateTime) > TimeSpan.Zero)
             {
+                using var timer = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                var delay = Task.Delay(wait, clock, timer.Token);
+
+                // A timer counts from when it is set, not from when "wait" was measured. If the
+                // clock passed the send time in between, it would wait a whole "wait" too long.
+                if (clock.GetUtcNow().UtcDateTime >= atUtc)
+                {
+                    timer.Cancel();
+                    break;
+                }
+
                 try
                 {
-                    await Task.Delay(wait, clock, ct);
+                    await delay;
                 }
                 catch (OperationCanceledException)
                 {
@@ -121,7 +132,8 @@ public sealed class BotScheduler(
                 state.LastEveningSummaryOn = today;
             }
 
-            await db.SaveChangesAsync(ct);
+            // The message is out: record that even if shutdown has begun, or it goes out twice.
+            await db.SaveChangesAsync(CancellationToken.None);
             log.LogInformation("Telegram {Kind} sent", kind);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
