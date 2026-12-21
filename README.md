@@ -68,6 +68,7 @@ Telefonda bota yazdığın hər sətir Tasklog-da tapşırığa çevrilir. Bot s
    bugun - Bu günün işləri
    plan - Günün planı
    indi - İndi nə edim?
+   calendar - Google Calendar
    ```
 
 **Tokeni heç vaxt chat-ə, koda və ya commit-ə yazma.** Yalnız Render-in Environment bölməsinə. Token yayılıbsa, @BotFather → `/revoke` ilə yenisini al və Render-də dəyiş.
@@ -77,11 +78,49 @@ Telefonda bota yazdığın hər sətir Tasklog-da tapşırığa çevrilir. Bot s
 - **/bugun** — gecikənlər və bu günün açıq işləri; hər birinin yanında ✅ düyməsi.
 - **/plan** — günü yenidən planlayır və planı göstərir (bax: [Avtomatik plan](#avtomatik-plan)).
 - **/indi** — indi nə edim: planda indi gedən blok, yoxdursa növbəti blok; plan yoxdursa ilk gecikən iş, o da yoxdursa bu günün ən erkən işi.
+- **/calendar** — Google Calendar qoşulubmu, son oxunma və qoşmaq linki (bax: [Google Calendar](#google-calendar)).
 - **08:30** — günü planlayır, sonra səhər brifinqi (planla birlikdə). **21:00** — axşam xülasəsi və **⏭️ Qalanları sabaha keçir** düyməsi (özü heç nəyi keçirmir).
 
 Bot yalnız `Telegram__AllowedUserId`-dəki istifadəçiyə cavab verir. Başqaları heç bir cavab almır.
 
 **Səhər/axşam mesajlarının vaxtında gəlməsi üçün app oyaq olmalıdır** (yuxarıdakı UptimeRobot `/health` ping-i). App yatmış olsa, mesaj app oyananda gəlir: səhər brifinqi 12:00-a qədər, axşam xülasəsi gecə yarısına qədər. Bot database-ə yalnız mesaj gələndə və göndəriş vaxtı baxır, ona görə Neon yatmağa davam edir.
+
+## Google Calendar
+
+İstəyə görə. Qoşulanda:
+
+- Planlama təqvimdəki görüşləri **məşğul vaxt** sayır: blok görüşün üstünə düşmür (ətrafında 5 dəq boşluq). Ləğv olunmuş, "boş" (Free) işarələnmiş, bütün günlük və sənin imtina etdiyin görüşlər sayılmır.
+- Planın blokları təqvimə hadisə kimi yazılır: `🎯 Hesabat` (göy) və ya `⚡ Banka zəng` (sarı), xatırlatmasız, təsvirdə Tasklog linki. Blok dəyişəndə hadisə də dəyişir, blok silinəndə hadisə də silinir. Tamamlanan işin hadisəsi qalır, adının əvvəlinə `✅` gəlir.
+- Gün ərzində (08:30–21:00) **hər 20 dəqiqədən bir** yeni görüşlərə baxılır. Yeni görüş bir bloka düşübsə, **yalnız həmin blok** başqa yerə keçir, digərləri yerində qalır. Blok 2 saat ərzində başlayırdısa (və ya artıq başlamalı idisə), Telegram-a yazılır: `📅 Yeni görüş: 13:00–14:00. 🎯 Hesabat 15:00–16:30-a keçdi.` Toqquşma yoxdursa, database-ə heç bir sorğu getmir (Neon yatmağa davam edir).
+- **/plan** və səhər brifinqi görüşləri də göstərir: `11:00–12:00 📅 Komanda görüşü`. Görüş adları hər dəfə Google-dan oxunur, heç yerdə saxlanmır və loglanmır.
+- Google-da xəta olsa plan yenə qurulur (görüşlərsiz) və `⚠️ Google Calendar oxunmadı, görüşlər nəzərə alınmayıb` sətri görünür. Təqvimə yazmaq alınmasa, növbəti planlama çatışmayanı düzəldir.
+
+Açarlar yoxdursa, app əvvəlki kimi işləyir: Google-a heç bir sorğu getmir.
+
+**Qurmaq (bir dəfə):**
+
+1. [console.cloud.google.com](https://console.cloud.google.com)-da yeni layihə yarat (məs. `Tasklog`).
+2. **APIs & Services → Library** → **Google Calendar API** → **Enable**.
+3. **Google Auth Platform** (OAuth consent screen): app adı və email yaz, istifadəçi növü **External**. **Data Access → Add or remove scopes** bölməsində `https://www.googleapis.com/auth/calendar.events.owned` scope-unu əlavə et (Tasklog yalnız öz yaratdığı hadisələri dəyişə bilir, qalanlarını yalnız oxuyur).
+4. **Audience** bölməsində **Publish app** bas (status **In production**). Status **Testing** qalsa, Google bağlantını 7 gündən bir kəsir. App Google tərəfindən yoxlanılmayıb, ona görə qoşulanda "Google hasn't verified this app" xəbərdarlığı çıxacaq: **Advanced → Go to Tasklog** bas. Bu, öz app-in olduğu üçün normaldır.
+5. **Clients → Create client** → növ **Web application**. **Authorized redirect URIs**-ə dəqiq bunu yaz (sonunda `/` olmadan):
+   ```
+   https://tasklog-xxxx.onrender.com/api/calendar/callback
+   ```
+   **Create** bas. **Client ID** və **Client secret** görünəcək. **Secret yalnız bir dəfə göstərilir**: dərhal kopyala (itirsən, həmin client-də yeni secret yarat).
+6. **Render → tasklog → Environment** bölməsində bu 2 açarı əlavə et və **Save** bas:
+
+   | Açar | Dəyər |
+   |---|---|
+   | `Google__ClientId` | 5-ci addımdakı Client ID (`….apps.googleusercontent.com`) |
+   | `Google__ClientSecret` | 5-ci addımdakı Client secret |
+
+   Link `Telegram__PublicUrl`-dan götürülür. Bot qurulmayıbsa, `App__PublicUrl` açarına app-in linkini yaz. Açarlardan biri səhvdirsə, Calendar sönülü qalır və logda bunun səbəbi yazılır (açarın dəyəri yox).
+7. Telegram-da **/calendar** yaz və linki aç. Tasklog-a daxil olmamısansa, əvvəl giriş soruşulur. Sonra Google icazə istəyir. İcazə verəndən sonra saytda "Google Calendar qoşuldu" yazılır, Telegram-a `✅ Google Calendar qoşuldu` gəlir. Bloklar təqvimdə növbəti planlamada (08:30 və ya /plan) görünür.
+
+**Secret-i heç vaxt chat-ə, koda və ya commit-ə yazma.** Yalnız Render-in Environment bölməsinə.
+
+**Ayırmaq:** saytda düymə yoxdur. Google hesabında [myaccount.google.com/connections](https://myaccount.google.com/connections) səhifəsində Tasklog-u tap və girişi sil. Tasklog bunu növbəti oxunuşda görür, saxlanmış açarı silir və Telegram-a bir dəfə `Google Calendar bağlantısı kəsildi, yenidən qoş: …` yazır. (Saytda daxil olmusansa, `POST /api/calendar/disconnect` da ayırır.) Təqvimdəki köhnə hadisələr qalır, istəsən əllə sil.
 
 ## Lokal inkişaf
 
@@ -164,7 +203,7 @@ Eyni parser serverdə də var (Telegram botu üçün): `QuickAddParser.cs`. İki
 
 Hər tapşırığın **növü** var: **⚡ Vacib iş** (qısa məcburi iş: zəng, bank, forma; default) və ya **🎯 Dərin fokus** (uzun, sakit blok istəyən iş). İstəyə görə **müddət** (5–480 dəq): yazılmayıbsa 🎯 üçün 90, ⚡ üçün 30 dəqiqə sayılır.
 
-Plan Telegram botu ilə işləyir: hər gün **08:30**-da səhər brifinqindən əvvəl və **/plan** yazanda. Arxa fonda dövri yenidən planlama yoxdur. Qaydalar:
+Plan Telegram botu ilə işləyir: hər gün **08:30**-da səhər brifinqindən əvvəl və **/plan** yazanda. Arxa fonda dövri yenidən planlama yoxdur (yalnız Google Calendar qoşulubsa, yeni görüşə düşən blok köçürülür: bax [Google Calendar](#google-calendar)). Qaydalar:
 
 - Yalnız son tarixi bu günün sonuna qədər olan açıq işlər planlanır (gecikənlər də). Tarixsiz işlər planlanmır.
 - Sıra: gecikənlər → prioritet (yüksəkdən) → daha erkən son tarix → daha köhnə iş.
@@ -182,11 +221,11 @@ Bütün rəqəmlər `Planner` konfiqurasiya bölməsindən dəyişdirilə bilər
 
 Vebdə: detal panelində **Növ**, **Müddət (dəq)** və bu günün planı ("Plan: 10:00–11:30"); siyahıda 🎯 işarəsi və planın saatı.
 
-Məşğul vaxt üçün yer hazırdır (`IBusySource`), indi heç nə məşğul sayılmır. **Google Calendar ikinci hissədə gələcək.**
+Məşğul vaxt Google Calendar-dan gəlir (`IBusySource`). Calendar qoşulmayıbsa, heç nə məşğul sayılmır.
 
 ## API qısaca
 
-`/api/auth/login`, `/api/telegram/webhook` və `/health` istisna olmaqla hamısı giriş tələb edir. Webhook-u Telegram çağırır və `X-Telegram-Bot-Api-Secret-Token` header-i ilə yoxlanılır.
+`/api/auth/login`, `/api/telegram/webhook`, `/health`, `/api/calendar/connect` və `/api/calendar/callback` istisna olmaqla hamısı giriş tələb edir (`connect` girişi özü yoxlayır və lazım olsa giriş səhifəsinə göndərir). Webhook-u Telegram çağırır və `X-Telegram-Bot-Api-Secret-Token` header-i ilə yoxlanılır.
 
 | Metod | Yol | Nə edir |
 |-------|-----|---------|
@@ -203,6 +242,10 @@ Məşğul vaxt üçün yer hazırdır (`IBusySource`), indi heç nə məşğul s
 | GET | `/api/stats?from=&to=` | statistika |
 | GET | `/api/export` | bütün data bir JSON faylında (backup) |
 | POST | `/api/telegram/webhook` | Telegram botu (bot söndürülübsə 404) |
+| GET | `/api/calendar/connect` · `/api/calendar/callback` | Google Calendar-ı qoşmaq (açarlar yoxdursa, bütün `/api/calendar/*` 404) |
+| GET | `/api/calendar/status` | `{connected, lastSyncAt, lastError}` |
+| GET | `/api/calendar/events?date=yyyy-MM-dd` | o günün görüşləri `{events:[{title,start,end}], lastSyncAt, error}` |
+| POST | `/api/calendar/disconnect` | Calendar-ı ayır |
 
 ## Struktur
 
