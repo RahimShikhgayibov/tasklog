@@ -8,6 +8,7 @@ using Microsoft.Net.Http.Headers;
 using Tasklog.Api.Data;
 using Tasklog.Api.Features.Activity;
 using Tasklog.Api.Features.Auth;
+using Tasklog.Api.Features.Calendar;
 using Tasklog.Api.Features.Categories;
 using Tasklog.Api.Features.Export;
 using Tasklog.Api.Features.Journal;
@@ -115,6 +116,10 @@ builder.Services.ConfigureHttpJsonOptions(o =>
 // ---------------------------------------------------------------- Telegram bot
 // Off unless Telegram__BotToken is set (see README → Telegram botu).
 builder.Services.AddTelegramBot();
+
+// ---------------------------------------------------------------- Google Calendar
+// Off unless Google__ClientId is set (see README → Google Calendar).
+builder.Services.AddGoogleCalendar();
 
 builder.Services.AddProblemDetails();
 builder.Services.AddOpenApi();
