@@ -122,7 +122,33 @@ public static class CalendarEndpoints
         log.LogInformation("Google Calendar connected");
 
         await CalendarAccess.TellAsync(http.RequestServices, db, "✅ Google Calendar qoşuldu", ct);
+        await SyncTodayIfPlannedAsync(http.RequestServices, db, clock, log, ct);
         return Results.Redirect("/?calendar=connected");
+    }
+
+    /// <summary>
+    /// Right after connecting: if today already has a plan, its blocks go into
+    /// the calendar now, not at the next planning. "Today" is the bot's day
+    /// (Telegram__TimeZone), as for the conflict check: Google's redirect
+    /// carries no time zone. Best effort: nothing here stops the redirect.
+    /// </summary>
+    private static async Task SyncTodayIfPlannedAsync(
+        IServiceProvider services, AppDbContext db, TimeProvider clock, ILogger log, CancellationToken ct)
+    {
+        try
+        {
+            var tz = services.GetRequiredService<Telegram.TelegramSettings>().TimeZone;
+            var now = clock.GetUtcNow().UtcDateTime;
+            var today = Common.TimeZoneResolver.LocalDate(now, tz);
+            var start = Common.TimeZoneResolver.StartOfDayUtc(today, tz);
+            var end = Common.TimeZoneResolver.StartOfDayUtc(today.AddDays(1), tz);
+            if (await db.Tasks.AnyAsync(t => !t.IsCompleted && t.PlannedStart >= start && t.PlannedStart < end, ct))
+                await services.GetRequiredService<CalendarSync>().SyncTodayAsync(now, tz, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            log.LogWarning("Google Calendar: first sync after connecting failed: {Error}", ex.GetType().Name);
+        }
     }
 
     /// <summary>Opens the same callback again from this site (a meta refresh, no script).</summary>
