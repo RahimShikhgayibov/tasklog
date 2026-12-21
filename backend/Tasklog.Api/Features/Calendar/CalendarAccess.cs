@@ -44,6 +44,9 @@ public sealed class CalendarAccess(
 
     public string Protect(string refreshToken) => Protector.Protect(refreshToken);
 
+    /// <summary>Throws CryptographicException when the keys changed.</summary>
+    public string Unprotect(string protectedToken) => Protector.Unprotect(protectedToken);
+
     public async Task<bool> IsConnectedAsync(CancellationToken ct)
     {
         if (!settings.IsEnabled) return false;

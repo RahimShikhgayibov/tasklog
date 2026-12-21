@@ -185,6 +185,7 @@ api.MapJournalEndpoints();
 api.MapStatsEndpoints();
 api.MapExportEndpoints();
 api.MapTelegramEndpoints(); // anonymous; checks Telegram's secret header instead
+api.MapCalendarEndpoints(); // 404 unless Google__ClientId is set
 
 // Public, and must never touch the database: an uptime pinger calls it every
 // few minutes to keep the free instance awake, and the free Neon database

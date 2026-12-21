@@ -13,6 +13,7 @@ public static class CalendarSetup
             .RemoveAllLoggers();
 
         services.AddSingleton<CalendarAccess>();
+        services.AddSingleton<CalendarOAuthState>();
         return services;
     }
 }
