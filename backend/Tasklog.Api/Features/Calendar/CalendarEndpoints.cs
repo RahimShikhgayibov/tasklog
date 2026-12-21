@@ -3,10 +3,16 @@ using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.EntityFrameworkCore;
 using Tasklog.Api.Data;
 using Tasklog.Api.Domain;
+using Tasklog.Api.Features.Planner;
 
 namespace Tasklog.Api.Features.Calendar;
 
 public sealed record CalendarStatusDto(bool Connected, DateTime? LastSyncAt, string? LastError);
+
+public sealed record CalendarEventDto(string Title, DateTime Start, DateTime End);
+
+/// <param name="Error">Why the list is empty or incomplete; null when Google was read.</param>
+public sealed record CalendarEventsDto(IReadOnlyList<CalendarEventDto> Events, DateTime? LastSyncAt, string? Error);
 
 /// <summary>
 /// Connecting Google Calendar (OAuth "web server" flow) and its status.
@@ -33,6 +39,7 @@ public static class CalendarEndpoints
         calendar.MapGet("/callback", CallbackAsync).AllowAnonymous();
         calendar.MapPost("/disconnect", DisconnectAsync);
         calendar.MapGet("/status", StatusAsync);
+        calendar.MapGet("/events", EventsAsync);
         return api;
     }
 
@@ -168,6 +175,29 @@ public static class CalendarEndpoints
         }
 
         return Results.NoContent();
+    }
+
+    /// <summary>
+    /// GET /api/calendar/events?date=yyyy-MM-dd: the day's meetings (the same
+    /// ones the planner keeps free), for the web's day view. Read live from
+    /// Google, never stored.
+    /// </summary>
+    private static async Task<IResult> EventsAsync(
+        string? date, HttpContext http, IBusySource busy, CalendarAccess access, AppDbContext db, CancellationToken ct)
+    {
+        if (!DateOnly.TryParseExact(date, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.None, out var day))
+            return new Common.Validation().Require(false, "date", "Tarix yyyy-MM-dd formatında olmalıdır.").ToResult();
+
+        if (!await access.IsConnectedAsync(ct))
+            return Results.Ok(new CalendarEventsDto([], access.LastSyncAt, access.LastError ?? "Google Calendar qoşulmayıb."));
+
+        var result = await busy.GetDayAsync(day, Common.TimeZoneResolver.Resolve(http), ct);
+        await db.SaveChangesAsync(ct); // the sync time / error
+        return Results.Ok(new CalendarEventsDto(
+            result.Events.Select(e => new CalendarEventDto(e.Title, e.StartUtc, e.EndUtc)).ToList(),
+            access.LastSyncAt,
+            result.Failed ? access.LastError : null));
     }
 
     private static async Task<IResult> StatusAsync(CalendarAccess access, CancellationToken ct)

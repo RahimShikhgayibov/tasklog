@@ -31,9 +31,9 @@ if (!string.IsNullOrWhiteSpace(port))
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<ActivityLogInterceptor>();
 builder.Services.AddScoped<TaskOperations>();
-// Day planner: numbers from the optional "Planner" section (read on first use), no calendar yet.
+// Day planner: numbers from the optional "Planner" section (read on first use).
+// Its busy time (IBusySource) comes from Google Calendar when configured: see AddGoogleCalendar.
 builder.Services.AddSingleton(sp => PlannerOptions.FromConfiguration(sp.GetRequiredService<IConfiguration>()));
-builder.Services.AddSingleton<IBusySource, NoBusySource>();
 builder.Services.AddScoped<DayPlanService>();
 
 builder.Services.AddDbContext<AppDbContext>((sp, options) =>

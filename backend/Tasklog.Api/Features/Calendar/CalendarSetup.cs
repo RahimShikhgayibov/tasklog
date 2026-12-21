@@ -1,3 +1,5 @@
+using Tasklog.Api.Features.Planner;
+
 namespace Tasklog.Api.Features.Calendar;
 
 public static class CalendarSetup
@@ -14,6 +16,12 @@ public static class CalendarSetup
 
         services.AddSingleton<CalendarAccess>();
         services.AddSingleton<CalendarOAuthState>();
+        services.AddScoped<GoogleCalendarReader>();
+
+        // The planner's busy time: Google when configured, else an empty day (and no Google call).
+        services.AddScoped<IBusySource>(sp => sp.GetRequiredService<GoogleCalendarSettings>().IsEnabled
+            ? ActivatorUtilities.CreateInstance<GoogleBusySource>(sp)
+            : new NoBusySource());
         return services;
     }
 }
