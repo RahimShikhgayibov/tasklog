@@ -39,6 +39,8 @@ const FIELD_LABELS: Record<string, string> = {
   CategoryId: "Kateqoriya",
   Tags: "Teqlər",
   Recurrence: "Təkrar",
+  Kind: "Növ",
+  EstimateMinutes: "Müddət",
 };
 
 export const fieldLabel = (field: string) => FIELD_LABELS[field] ?? field;
@@ -51,6 +53,10 @@ export function formatChangeValue(field: string, value: string | null): string {
       return priorityLabel(value as Priority);
     case "Recurrence":
       return recurrenceLabel(value as Recurrence);
+    case "Kind":
+      return kindLabel(value as TaskKind);
+    case "EstimateMinutes":
+      return `${value} dəq`;
     case "DueAt":
       return formatDateTime(value);
     case "Tags":

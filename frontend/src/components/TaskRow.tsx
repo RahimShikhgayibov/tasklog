@@ -1,5 +1,5 @@
 import type { Category, Priority, Task } from "../api/types";
-import { formatDue, formatTime } from "../lib/dates";
+import { formatDue, formatTime, todayPlanRange } from "../lib/dates";
 import { priorityLabel, recurrenceLabel } from "../lib/labels";
 import { CheckIcon, ClockIcon, RepeatIcon, SubtaskIcon } from "./Icons";
 
@@ -34,6 +34,7 @@ export function TaskRow({ task, category, selected, overdue, onSelect, onToggle 
   }
 
   const doneSubs = task.subTasks.filter((s) => s.isDone).length;
+  const plan = todayPlanRange(task);
 
   return (
     <div className={selected ? "task-row selected" : "task-row"}>
@@ -44,11 +45,21 @@ export function TaskRow({ task, category, selected, overdue, onSelect, onToggle 
       <button type="button" className="task-main" onClick={onSelect} aria-pressed={selected}>
         <span className="task-title">{task.title}</span>
         <span className="task-meta">
+          {task.kind === "Deep" ? (
+            <span className="meta-item" title="Dərin fokus" aria-label="Dərin fokus">
+              🎯
+            </span>
+          ) : null}
           <PriorityPill priority={task.priority} />
           {task.dueAt ? (
             <span className={overdue ? "meta-item overdue" : "meta-item"}>
               <ClockIcon size={13} />
               {formatDue(task.dueAt)}
+            </span>
+          ) : null}
+          {plan ? (
+            <span className="meta-item" title="Günün planındakı vaxt">
+              Plan {plan}
             </span>
           ) : null}
           {category ? (

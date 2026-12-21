@@ -13,6 +13,8 @@ export function toUpdateInput(t: Task): UpdateTaskInput {
     categoryId: t.categoryId,
     tags: t.tags,
     recurrence: t.recurrence,
+    kind: t.kind,
+    estimateMinutes: t.estimateMinutes,
   };
 }
 
