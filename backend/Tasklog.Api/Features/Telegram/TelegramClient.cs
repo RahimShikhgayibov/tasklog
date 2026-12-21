@@ -56,7 +56,9 @@ public sealed class TelegramClient(HttpClient http, TelegramSettings settings) :
 
     private async Task CallAsync<T>(string method, T body, CancellationToken ct)
     {
-        using var response = await http.PostAsJsonAsync($"bot{settings.BotToken}/{method}", body, TelegramJson.Options, ct);
+        // "./" matters: a token looks like "123:ABC", so "bot123:ABC/…" alone
+        // would parse as an absolute URI with the scheme "bot123".
+        using var response = await http.PostAsJsonAsync($"./bot{settings.BotToken}/{method}", body, TelegramJson.Options, ct);
         if (response.IsSuccessStatusCode) return;
 
         string? description = null;
