@@ -18,7 +18,11 @@ public sealed record TaskDto(
     Guid SeriesId,
     IReadOnlyList<SubTaskDto> SubTasks,
     DateTime CreatedAt,
-    DateTime UpdatedAt);
+    DateTime UpdatedAt,
+    TaskKind Kind,
+    int? EstimateMinutes,
+    DateTime? PlannedStart,
+    DateTime? PlannedEnd);
 
 public sealed record CreateTaskRequest(
     string Title,
@@ -28,9 +32,16 @@ public sealed record CreateTaskRequest(
     Guid? CategoryId,
     List<string>? Tags,
     Recurrence? Recurrence,
-    List<string>? SubTasks);
+    List<string>? SubTasks,
+    TaskKind? Kind = null,
+    int? EstimateMinutes = null);
 
-/// <summary>Full replace of the editable fields. Completion has its own endpoints.</summary>
+/// <summary>
+/// Full replace of the editable fields. Completion has its own endpoints.
+/// Exception: <see cref="Kind"/> and <see cref="EstimateMinutes"/> null means
+/// "leave as is", so an older client that does not send them cannot reset them.
+/// (The price: an estimate cannot be removed, only set to the default value.)
+/// </summary>
 public sealed record UpdateTaskRequest(
     string Title,
     string? Description,
@@ -38,7 +49,9 @@ public sealed record UpdateTaskRequest(
     DateTime? DueAt,
     Guid? CategoryId,
     List<string>? Tags,
-    Recurrence Recurrence);
+    Recurrence Recurrence,
+    TaskKind? Kind = null,
+    int? EstimateMinutes = null);
 
 public sealed record CompleteTaskResponse(TaskDto Task, TaskDto? NextOccurrence);
 
@@ -69,7 +82,11 @@ public static class TaskMapping
         t.SeriesId,
         t.SubTasks.OrderBy(s => s.Order).Select(s => new SubTaskDto(s.Id, s.Title, s.IsDone, s.Order)).ToList(),
         t.CreatedAt,
-        t.UpdatedAt);
+        t.UpdatedAt,
+        t.Kind,
+        t.EstimateMinutes,
+        t.PlannedStart,
+        t.PlannedEnd);
 
     /// <summary>" #backend " → "backend"; drops empties and duplicates (case-insensitive).</summary>
     public static List<string> NormalizeTags(IEnumerable<string>? tags) =>

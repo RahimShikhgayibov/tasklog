@@ -36,6 +36,21 @@ public class TaskItem : IHasTimestamps
     public Recurrence Recurrence { get; set; } = Recurrence.None;
     public Guid SeriesId { get; set; }
 
+    public TaskKind Kind { get; set; } = TaskKind.Quick;
+
+    /// <summary>Minutes, 5–480. Null = the kind's default (Deep 90, Quick 30).</summary>
+    public int? EstimateMinutes { get; set; }
+
+    /// <summary>
+    /// UTC. The day planner's time block for this task; written only by the
+    /// planner and cleared when the task is completed or moved. Bookkeeping:
+    /// not part of the history.
+    /// </summary>
+    public DateTime? PlannedStart { get; set; }
+
+    /// <inheritdoc cref="PlannedStart"/>
+    public DateTime? PlannedEnd { get; set; }
+
     public List<SubTask> SubTasks { get; set; } = [];
 
     public DateTime CreatedAt { get; set; }

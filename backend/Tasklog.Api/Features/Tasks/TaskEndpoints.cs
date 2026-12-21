@@ -155,12 +155,15 @@ public static class TaskEndpoints
         var task = await db.Tasks.Include(t => t.SubTasks).FirstOrDefaultAsync(t => t.Id == id, ct);
         if (task is null) return Results.NotFound();
 
-        var validation = Validation.Title(req.Title);
+        var validation = Validation.Title(req.Title).Estimate(req.EstimateMinutes);
         if (req.CategoryId is { } catId)
             validation.Require(await db.Categories.AnyAsync(c => c.Id == catId, ct), "categoryId", "Kateqoriya tapılmadı.");
         if (!validation.IsValid) return validation.ToResult();
 
         task.Title = req.Title.Trim();
+        // null = not sent (an older client): keep the current value.
+        if (req.Kind is { } kind) task.Kind = kind;
+        if (req.EstimateMinutes is { } estimate) task.EstimateMinutes = estimate;
         task.Description = string.IsNullOrWhiteSpace(req.Description) ? null : req.Description.Trim();
         task.Priority = req.Priority;
         task.DueAt = req.DueAt?.ToUniversalTime();
