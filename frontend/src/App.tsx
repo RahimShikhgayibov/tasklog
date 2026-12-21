@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
-import { Navigate, Route, Routes } from "react-router";
+import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router";
 import { useAuth } from "./api/hooks";
 import { Sidebar } from "./components/Sidebar";
+import { calendarNotice, calendarNoticeText, nextTarget, withoutParams, type CalendarNotice } from "./lib/calendarRedirect";
 import { LoginPage, StartingScreen } from "./pages/LoginPage";
 import { LogPage } from "./pages/LogPage";
 import { StatsPage } from "./pages/StatsPage";
@@ -16,10 +17,15 @@ export function App() {
   }
   if (!auth.data) return <LoginPage />;
 
+  // Logged in on "/?next=/api/calendar/connect" (from Telegram's /calendar link): on to Google.
+  const next = nextTarget(window.location.search);
+  if (next) return <LeaveTo url={next} />;
+
   return (
     <div className="app">
       <Sidebar />
       <main className="content">
+        <CalendarNoticeBar />
         <Routes>
           <Route path="/" element={<TasksPage view="today" />} />
           <Route path="/upcoming" element={<TasksPage view="upcoming" />} />
@@ -31,6 +37,40 @@ export function App() {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>
+    </div>
+  );
+}
+
+/** Leaves the app for a server address (the page is replaced, so "back" does not return here). */
+function LeaveTo({ url }: { url: string }) {
+  useEffect(() => window.location.replace(url), [url]);
+  return <StartingScreen slow={false} error={false} onRetry={() => {}} />;
+}
+
+/** "?calendar=connected|denied" after Google: a short notice; the parameter leaves the address at once. */
+function CalendarNoticeBar() {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [notice, setNotice] = useState<CalendarNotice | null>(() => calendarNotice(location.search));
+
+  useEffect(() => {
+    if (calendarNotice(location.search) === null) return;
+    navigate({ pathname: location.pathname, search: withoutParams(location.search, ["calendar"]), hash: location.hash }, { replace: true });
+  }, [location, navigate]);
+
+  useEffect(() => {
+    if (!notice) return;
+    const id = setTimeout(() => setNotice(null), 8000);
+    return () => clearTimeout(id);
+  }, [notice]);
+
+  if (!notice) return null;
+  return (
+    <div className={`calendar-notice ${notice}`} role="status">
+      <span>{calendarNoticeText(notice)}</span>
+      <button type="button" className="calendar-notice-close" aria-label="Bağla" onClick={() => setNotice(null)}>
+        ×
+      </button>
     </div>
   );
 }

@@ -371,3 +371,9 @@ a { color: var(--accent-ink); }
   .detail { position: static; }
   .search { width: 100%; }
 }
+
+/* After connecting Google Calendar (?calendar=connected|denied). */
+.calendar-notice { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; padding: 10px 14px; border-radius: var(--radius); font-size: 13px; }
+.calendar-notice.connected { background: var(--good-bg); color: var(--good-ink); }
+.calendar-notice.denied { background: var(--med-bg); color: var(--med-ink); }
+.calendar-notice-close { border: 0; background: none; color: inherit; font-size: 18px; line-height: 1; cursor: pointer; padding: 0 4px; }
