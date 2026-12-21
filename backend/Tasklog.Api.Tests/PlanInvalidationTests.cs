@@ -7,9 +7,10 @@ namespace Tasklog.Api.Tests;
 
 /// <summary>
 /// A new kind, estimate or deadline drops the task's block. If today already
-/// has a plan, the day is planned again at once: only that task moves, the
-/// other blocks stay. No plan today: nothing is planned. Same value: nothing
-/// changes. Every test starts on a later day at 09:00 with no tasks.
+/// has a plan, that task alone gets a new block at once: the other blocks
+/// stay, and tasks without a block stay without one. No plan today: nothing
+/// is planned. Same value: nothing changes. Every test starts on a later day
+/// at 09:00 with no tasks.
 /// </summary>
 public sealed class PlanInvalidationTests(BotApp bot) : IClassFixture<BotApp>
 {
@@ -75,9 +76,10 @@ public sealed class PlanInvalidationTests(BotApp bot) : IClassFixture<BotApp>
     }
 
     /// <summary>
-    /// A 🎯 task added after the plan was made: it has no block. Any re-planning
-    /// would give it one (High beats the plan's Medium 🎯 task), so it shows
-    /// whether a save planned the day again.
+    /// A 🎯 task added after the plan was made: it has no block. A full
+    /// re-planning would give it one (High beats the plan's Medium 🎯 task) and
+    /// take that task's block away, so it shows whether a save placed more than
+    /// the changed task.
     /// </summary>
     private async Task<TaskDto> AddedAfterThePlanAsync() =>
         await Create("Təcili fokus", "Deep", "High");
@@ -88,13 +90,15 @@ public sealed class PlanInvalidationTests(BotApp bot) : IClassFixture<BotApp>
     public async Task Kind_change_with_a_plan_gives_only_that_task_a_new_block()
     {
         var (a, b, c) = await PlannedDayAsync();
+        var late = await AddedAfterThePlanAsync();
 
-        await bot.PressAsync($"k:{b.Id}"); // the bot's button: 🎯 → ⚡
+        await bot.PressAsync($"k:{b.Id}"); // the bot's button: 🎯 → ⚡ (a 🎯 place is free now)
 
         Assert.Equal(TaskKind.Quick, (await Load(b.Id)).Kind);
         await AssertBlock(b, Today(15, 35), Today(16, 5)); // a ⚡ block now, after the bank call
         await AssertBlock(a, Today(10), Today(11, 30));
         await AssertBlock(c, Today(15), Today(15, 30));
+        await AssertNoBlocks(late); // waits for the next planning
     }
 
     [Fact]
@@ -143,12 +147,14 @@ public sealed class PlanInvalidationTests(BotApp bot) : IClassFixture<BotApp>
     public async Task Estimate_change_with_a_plan_gives_only_that_task_a_new_block()
     {
         var (a, b, c) = await PlannedDayAsync();
+        var late = await AddedAfterThePlanAsync();
 
         await Put(a, estimateMinutes: 60);
 
         await AssertBlock(a, Today(10), Today(11)); // 60 minutes instead of 90
         await AssertBlock(b, Today(11, 45), Today(13, 15));
         await AssertBlock(c, Today(15), Today(15, 30));
+        await AssertNoBlocks(late);
     }
 
     [Fact]
@@ -187,12 +193,14 @@ public sealed class PlanInvalidationTests(BotApp bot) : IClassFixture<BotApp>
     public async Task Deadline_change_with_a_plan_gives_only_that_task_a_new_block()
     {
         var (a, b, c) = await PlannedDayAsync();
+        var late = await AddedAfterThePlanAsync();
 
         await Put(c, dueAt: Today(12)); // 15:00 is too late now
 
         await AssertBlock(c, Today(9), Today(9, 30));
         await AssertBlock(a, Today(10), Today(11, 30));
         await AssertBlock(b, Today(11, 45), Today(13, 15));
+        await AssertNoBlocks(late);
     }
 
     [Fact]
@@ -263,5 +271,20 @@ public sealed class PlanInvalidationTests(BotApp bot) : IClassFixture<BotApp>
         Assert.Equal("Hesabat (yeni ad)", after.Title);
         await AssertBlock(a, Today(10), Today(11, 30));
         await AssertNoBlocks(late);
+    }
+
+    [Fact]
+    public async Task A_change_that_hits_the_daily_limit_leaves_the_task_without_a_block()
+    {
+        var (a, b, c) = await PlannedDayAsync();
+
+        await (await bot.ApiAsync()).PutAsync<TaskDto>($"/api/tasks/{c.Id}", new
+        {
+            title = c.Title, priority = "High", dueAt = c.DueAt, tags = Array.Empty<string>(), recurrence = "None", kind = "Deep"
+        }); // a third 🎯: the two 🎯 blocks keep their places, even though they rank lower
+
+        await AssertNoBlocks(c);
+        await AssertBlock(a, Today(10), Today(11, 30));
+        await AssertBlock(b, Today(11, 45), Today(13, 15));
     }
 }

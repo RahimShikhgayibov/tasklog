@@ -139,10 +139,10 @@ public sealed class TaskOperations(AppDbContext db, TimeProvider clock, DayPlanS
     /// and the bot (k:, Sabah, Qalanları keçir).
     ///
     /// When one of the three really changed, the task's block no longer fits:
-    /// it is dropped and, if today already has a plan, the day is planned again
-    /// at once. The stability rule keeps the other blocks where they are, so
-    /// only this task gets a new one. No plan today: nothing is planned (the
-    /// plan is made at 08:30 or by /plan). Same values: just a save.
+    /// it is dropped and, if today already has a plan, this task alone is
+    /// placed into it at once. Every other block stays as it is, and tasks
+    /// without a block wait for the next planning. No plan today: nothing is
+    /// planned (the plan is made at 08:30 or by /plan). Same values: just a save.
     /// </summary>
     public async Task SaveAsync(TaskItem task, TimeZoneInfo tz, CancellationToken ct)
     {
@@ -157,8 +157,8 @@ public sealed class TaskOperations(AppDbContext db, TimeProvider clock, DayPlanS
         var replan = !task.IsCompleted && await HasPlanTodayAsync(now, tz, ct);
 
         ClearPlan(task);
-        await db.SaveChangesAsync(ct);
-        if (replan) await planner.PlanDayAsync(now, tz, ct);
+        if (replan) await planner.PlaceAsync(task, now, tz, ct);
+        await db.SaveChangesAsync(ct); // one save: the change and the new block
     }
 
     /// <summary>
@@ -190,7 +190,7 @@ public sealed class TaskOperations(AppDbContext db, TimeProvider clock, DayPlanS
         return db.Tasks.AnyAsync(t => !t.IsCompleted && t.PlannedStart >= start && t.PlannedStart < end, ct);
     }
 
-    /// <summary>Only this task's plan; <see cref="SaveAsync"/> decides whether the day is planned again.</summary>
+    /// <summary>Only this task's plan; <see cref="SaveAsync"/> decides whether it gets a new one.</summary>
     private static void ClearPlan(TaskItem task)
     {
         task.PlannedStart = null;
