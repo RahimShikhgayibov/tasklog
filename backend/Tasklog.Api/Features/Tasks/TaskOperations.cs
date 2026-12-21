@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Tasklog.Api.Common;
 using Tasklog.Api.Data;
 using Tasklog.Api.Domain;
+using Tasklog.Api.Features.Calendar;
 using Tasklog.Api.Features.Planner;
 
 namespace Tasklog.Api.Features.Tasks;
@@ -13,7 +14,8 @@ namespace Tasklog.Api.Features.Tasks;
 ///
 /// Never use ExecuteUpdate/ExecuteDelete here: they bypass the history.
 /// </summary>
-public sealed class TaskOperations(AppDbContext db, TimeProvider clock, DayPlanService planner, PlannerOptions planOptions)
+public sealed class TaskOperations(
+    AppDbContext db, TimeProvider clock, DayPlanService planner, PlannerOptions planOptions, CalendarSync calendar)
 {
     public sealed record CreateResult(TaskItem? Task, Validation Validation);
 
@@ -64,6 +66,7 @@ public sealed class TaskOperations(AppDbContext db, TimeProvider clock, DayPlanS
         if (task.IsCompleted) return new CompleteResult(task, null, WasAlreadyCompleted: true);
 
         var now = clock.GetUtcNow().UtcDateTime;
+        var inCalendar = ShowsInCalendar(task);
         task.IsCompleted = true;
         task.CompletedAt = now;
         ClearPlan(task);
@@ -92,6 +95,7 @@ public sealed class TaskOperations(AppDbContext db, TimeProvider clock, DayPlanS
         }
 
         await db.SaveChangesAsync(ct);
+        if (inCalendar) await calendar.SyncTodayAsync(now, tz, ct); // its event gets ✅
         return new CompleteResult(task, next, WasAlreadyCompleted: false);
     }
 
@@ -157,6 +161,7 @@ public sealed class TaskOperations(AppDbContext db, TimeProvider clock, DayPlanS
         }
 
         var now = clock.GetUtcNow().UtcDateTime;
+        var inCalendar = ShowsInCalendar(task);
         ClearPlan(task);
 
         // Asked before the save, so the task's own old block counts too.
@@ -164,6 +169,7 @@ public sealed class TaskOperations(AppDbContext db, TimeProvider clock, DayPlanS
             await planner.PlaceAsync(task, now, tz, ct);
 
         await db.SaveChangesAsync(ct); // one save: the change and the new block
+        if (inCalendar || task.PlannedStart is not null) await calendar.SyncTodayAsync(now, tz, ct);
     }
 
     /// <summary>
@@ -201,6 +207,12 @@ public sealed class TaskOperations(AppDbContext db, TimeProvider clock, DayPlanS
         return db.Tasks.AnyAsync(t => !t.IsCompleted && t.PlannedStart >= start && t.PlannedStart < end, ct);
     }
 
+    /// <summary>
+    /// The task has a block or a calendar event: changing it needs a calendar
+    /// sync afterwards. Tasks without either never cost a Google call.
+    /// </summary>
+    private static bool ShowsInCalendar(TaskItem task) => task.PlannedStart is not null || task.CalendarEventId is not null;
+
     /// <summary>Only this task's plan; <see cref="SaveAsync"/> decides whether it gets a new one.</summary>
     private static void ClearPlan(TaskItem task)
     {
@@ -209,13 +221,15 @@ public sealed class TaskOperations(AppDbContext db, TimeProvider clock, DayPlanS
     }
 
     /// <summary>The task stays in the history. Returns the deleted task, or null when it did not exist.</summary>
-    public async Task<TaskItem?> DeleteAsync(Guid id, CancellationToken ct)
+    public async Task<TaskItem?> DeleteAsync(Guid id, TimeZoneInfo tz, CancellationToken ct)
     {
         var task = await FindAsync(id, ct);
         if (task is null) return null;
 
+        var inCalendar = ShowsInCalendar(task);
         db.Tasks.Remove(task);
         await db.SaveChangesAsync(ct);
+        if (inCalendar) await calendar.SyncTodayAsync(clock.GetUtcNow().UtcDateTime, tz, ct); // its event goes
         return task;
     }
 }

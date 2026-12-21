@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Tasklog.Api.Common;
 using Tasklog.Api.Data;
 using Tasklog.Api.Domain;
+using Tasklog.Api.Features.Calendar;
 
 namespace Tasklog.Api.Features.Planner;
 
@@ -25,7 +26,7 @@ public sealed record DayPlanView(
 /// A change to one task's kind, estimate or deadline places only that task
 /// (<see cref="PlaceAsync"/>).
 /// </summary>
-public sealed class DayPlanService(AppDbContext db, IBusySource busy, PlannerOptions options)
+public sealed class DayPlanService(AppDbContext db, IBusySource busy, PlannerOptions options, CalendarSync calendar)
 {
     public async Task<DayPlanView> PlanDayAsync(DateTime nowUtc, TimeZoneInfo tz, CancellationToken ct)
     {
@@ -61,6 +62,7 @@ public sealed class DayPlanService(AppDbContext db, IBusySource busy, PlannerOpt
         }
 
         await db.SaveChangesAsync(ct); // bookkeeping only: no history entries, UpdatedAt untouched
+        await calendar.SyncTodayAsync(nowUtc, tz, ct); // after the save; best effort, never throws
 
         var byId = tasks.ToDictionary(t => t.Id);
         return new DayPlanView(

@@ -281,7 +281,7 @@ public sealed class TelegramBot(
 
     private async Task<ButtonResult> UndoAsync(Guid id, CancellationToken ct)
     {
-        var deleted = await tasks.DeleteAsync(id, ct);
+        var deleted = await tasks.DeleteAsync(id, Tz, ct);
         return deleted is null
             ? new ButtonResult("Artıq silinib.", "🗑 Bu tapşırıq artıq silinib.")
             : new ButtonResult("Geri alındı ↩️", $"↩️ Geri alındı: <s>{BotTexts.Escape(deleted.Title)}</s>");
