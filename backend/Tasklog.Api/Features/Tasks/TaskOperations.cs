@@ -143,6 +143,10 @@ public sealed class TaskOperations(AppDbContext db, TimeProvider clock, DayPlanS
     /// placed into it at once. Every other block stays as it is, and tasks
     /// without a block wait for the next planning. No plan today: nothing is
     /// planned (the plan is made at 08:30 or by /plan). Same values: just a save.
+    ///
+    /// A task that is not one of today's candidates any more (due after today,
+    /// no deadline, or done) only loses its block: no plan query at all, so
+    /// "⏭️ Sabah" and "Qalanları keçir" cost no extra database round trip.
     /// </summary>
     public async Task SaveAsync(TaskItem task, TimeZoneInfo tz, CancellationToken ct)
     {
@@ -153,11 +157,12 @@ public sealed class TaskOperations(AppDbContext db, TimeProvider clock, DayPlanS
         }
 
         var now = clock.GetUtcNow().UtcDateTime;
-        // Asked before the save, so the task's own old block counts too.
-        var replan = !task.IsCompleted && await HasPlanTodayAsync(now, tz, ct);
-
         ClearPlan(task);
-        if (replan) await planner.PlaceAsync(task, now, tz, ct);
+
+        // Asked before the save, so the task's own old block counts too.
+        if (IsTodaysCandidate(task, now, tz) && await HasPlanTodayAsync(now, tz, ct))
+            await planner.PlaceAsync(task, now, tz, ct);
+
         await db.SaveChangesAsync(ct); // one save: the change and the new block
     }
 
@@ -180,6 +185,12 @@ public sealed class TaskOperations(AppDbContext db, TimeProvider clock, DayPlanS
     }
 
     private int Minutes(TaskKind kind, int? estimate) => estimate ?? planOptions.DefaultMinutes(kind);
+
+    /// <summary>The planner's rule for who can get a block today: open and due by the end of the day.</summary>
+    private static bool IsTodaysCandidate(TaskItem task, DateTime nowUtc, TimeZoneInfo tz) =>
+        !task.IsCompleted
+        && task.DueAt is { } due
+        && due < TimeZoneResolver.StartOfDayUtc(TimeZoneResolver.LocalDate(nowUtc, tz).AddDays(1), tz);
 
     /// <summary>Does any open task hold a block that starts today (the user's day)?</summary>
     private Task<bool> HasPlanTodayAsync(DateTime nowUtc, TimeZoneInfo tz, CancellationToken ct)

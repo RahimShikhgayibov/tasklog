@@ -287,4 +287,62 @@ public sealed class PlanInvalidationTests(BotApp bot) : IClassFixture<BotApp>
         await AssertBlock(a, Today(10), Today(11, 30));
         await AssertBlock(b, Today(11, 45), Today(13, 15));
     }
+
+    // ── Not today's task any more: no plan query at all ─────────────────────
+
+    /// <summary>
+    /// The two plan queries (is there a plan today? / the other blocks) both
+    /// look for blocks from the start of today; no other query of these
+    /// actions does.
+    /// </summary>
+    private int PlanQueries() => bot.Sql.Commands.Count(c => c.Contains("\"PlannedStart\" >="));
+
+    [Fact]
+    public async Task Moving_to_tomorrow_sends_no_plan_query_and_keeps_the_other_blocks()
+    {
+        var (a, b, c) = await PlannedDayAsync();
+
+        bot.Sql.Clear();
+        await bot.PressAsync($"t:{a.Id}");
+
+        Assert.NotEmpty(bot.Sql.Commands);  // the press did reach the database
+        Assert.Equal(0, PlanQueries());
+        await AssertNoBlocks(a);
+        await AssertBlock(b, Today(11, 45), Today(13, 15));
+        await AssertBlock(c, Today(15), Today(15, 30));
+
+        // The probe works: a change that keeps the task in today asks both.
+        bot.Sql.Clear();
+        await Put(c, dueAt: Today(12));
+        Assert.Equal(2, PlanQueries());
+    }
+
+    [Fact]
+    public async Task Moving_the_rest_to_tomorrow_sends_no_plan_query()
+    {
+        var (a, b, c) = await PlannedDayAsync();
+
+        bot.Sql.Clear();
+        await bot.PressAsync($"r:{bot.TodayLocal:yyyy-MM-dd}");
+
+        Assert.Equal(0, PlanQueries());
+        await AssertNoBlocks(a, b, c);
+    }
+
+    [Fact]
+    public async Task Removing_the_deadline_only_clears_the_block()
+    {
+        var (a, b, c) = await PlannedDayAsync();
+
+        bot.Sql.Clear();
+        await (await bot.ApiAsync()).PutAsync<TaskDto>($"/api/tasks/{c.Id}", new
+        {
+            title = c.Title, priority = "Medium", dueAt = (DateTime?)null, tags = Array.Empty<string>(), recurrence = "None"
+        });
+
+        Assert.Equal(0, PlanQueries());
+        await AssertNoBlocks(c);
+        await AssertBlock(a, Today(10), Today(11, 30));
+        await AssertBlock(b, Today(11, 45), Today(13, 15));
+    }
 }

@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -31,6 +32,9 @@ public sealed class BotApp : IAsyncLifetime
 
     public TasklogApp Base { get; } = new();
     public FakeTelegramClient Telegram { get; } = new();
+
+    /// <summary>Every SQL command the app sends (see <see cref="SqlLog"/>).</summary>
+    public SqlLog Sql { get; } = new();
     public WebApplicationFactory<Program> Factory { get; private set; } = null!;
 
     /// <summary>13:00 in Baku today when the fixture starts (see <see cref="TasklogApp"/>).</summary>
@@ -55,6 +59,7 @@ public sealed class BotApp : IAsyncLifetime
             {
                 s.RemoveAll<ITelegramClient>();
                 s.AddSingleton<ITelegramClient>(Telegram);
+                s.ConfigureDbContext<AppDbContext>(o => o.AddInterceptors(Sql)); // added to the app's own interceptors
 
                 foreach (var d in s.Where(d => d.ServiceType == typeof(IHostedService) &&
                                                d.ImplementationType == typeof(BotScheduler)).ToList())
