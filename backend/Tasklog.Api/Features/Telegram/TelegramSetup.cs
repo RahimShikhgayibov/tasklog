@@ -18,6 +18,7 @@ public static class TelegramSetup
 
         services.AddScoped<TelegramBot>();
         services.AddHostedService<TelegramStartup>();
+        services.AddHostedService<BotScheduler>();
         return services;
     }
 }
