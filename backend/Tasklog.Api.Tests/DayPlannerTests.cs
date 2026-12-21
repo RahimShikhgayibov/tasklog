@@ -27,8 +27,8 @@ public sealed class DayPlannerTests
         new(Guid.NewGuid(), kind, minutes, priority, due ?? At(23, 59), At(0, dayOffset: -1).AddSeconds(++_seq), start, end);
 
     private static DayPlan Plan(DateTime now, IEnumerable<PlanTask> tasks,
-        IEnumerable<(DateTime, DateTime)>? busy = null, PlannerOptions? options = null) =>
-        DayPlanner.Plan(new PlanInput(Day, now, Baku, tasks.ToList(), (busy ?? []).ToList(), options ?? new PlannerOptions()));
+        IEnumerable<(DateTime, DateTime)>? busy = null, PlannerOptions? options = null, Guid? only = null) =>
+        DayPlanner.Plan(new PlanInput(Day, now, Baku, tasks.ToList(), (busy ?? []).ToList(), options ?? new PlannerOptions(), only));
 
     private static PlannedBlock BlockOf(DayPlan plan, PlanTask task) => Assert.Single(plan.Blocks, b => b.TaskId == task.Id);
 
@@ -356,5 +356,36 @@ public sealed class DayPlannerTests
         Assert.Equal(2, options.MaxDeepPerDay);
         Assert.Equal([new TimeWindow(new(10, 0), new(15, 0)), new TimeWindow(new(15, 0), new(21, 0)), new TimeWindow(new(9, 0), new(10, 0))],
             options.Windows(TaskKind.Deep));
+    }
+
+    // ---- placing one task (its kind, estimate or deadline changed)
+
+    [Fact]
+    public void Placing_one_task_leaves_every_other_task_as_it_is()
+    {
+        var planned = Deep(Priority.Low, start: At(10), end: At(11, 30));
+        var notPlanned = Deep(Priority.High);      // would win a full re-plan
+        var changed = Quick(minutes: 45);
+
+        var plan = Plan(At(9), [planned, notPlanned, changed], only: changed.Id);
+
+        Assert.Equal((At(10), At(11, 30)), (BlockOf(plan, planned).StartUtc, BlockOf(plan, planned).EndUtc));
+        Assert.Equal((At(15), At(15, 45)), (BlockOf(plan, changed).StartUtc, BlockOf(plan, changed).EndUtc));
+        Assert.DoesNotContain(plan.Blocks, b => b.TaskId == notPlanned.Id);
+        Assert.DoesNotContain(plan.Unplanned, u => u.TaskId == notPlanned.Id);
+    }
+
+    [Fact]
+    public void Placing_one_task_counts_the_other_blocks_toward_the_limit_and_never_moves_them()
+    {
+        var low1 = Deep(Priority.Low, start: At(10), end: At(11, 30));
+        var low2 = Deep(Priority.Low, start: At(11, 45), end: At(13, 15));
+        var changed = Deep(Priority.High);
+
+        var plan = Plan(At(9), [low1, low2, changed], only: changed.Id);
+
+        Assert.Equal(UnplannedReason.DailyLimit, ReasonOf(plan, changed));
+        Assert.Equal(At(10), BlockOf(plan, low1).StartUtc);
+        Assert.Equal(At(11, 45), BlockOf(plan, low2).StartUtc);
     }
 }

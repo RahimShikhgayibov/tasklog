@@ -171,7 +171,8 @@ Plan Telegram botu ilə işləyir: hər gün **08:30**-da səhər brifinqindən 
 - Blok keçmişdə başlamır: ən tez indi, 15 dəqiqəyə yuxarı yuvarlaqlaşdırılmış (13:07 → 13:15).
 - Son tarixin saatı varsa (23:59 deyil), blok ondan əvvəl bitməlidir; yer yoxdursa iş "son tarixdən əvvəl vaxt yoxdur" səbəbi ilə vaxtsız qalır.
 - **Sabitlik:** yenidən planlayanda başlamış bloklara və hələ keçərli olan gələcək bloklara toxunulmur; yalnız yeni, bloku olmayan və ya bloku toqquşan işlər yerləşdirilir.
-- Tamamlamaq, silmək, **⏭️ Sabah** və axşamkı **Qalanları sabaha keçir** yalnız həmin işin planını silir. Köhnə günlərin planı növbəti planlamada təmizlənir.
+- Tamamlamaq və silmək yalnız həmin işin planını silir. Köhnə günlərin planı növbəti planlamada təmizlənir.
+- İşin **növü, müddəti və ya son tarixi** həqiqətən dəyişəndə (saytda, botun 🎯/⚡ düyməsi, **⏭️ Sabah**, axşamkı **Qalanları sabaha keçir**) onun bloku silinir. Bu gün üçün plan artıq varsa, yalnız həmin iş dərhal yeni blok alır: digər bloklar yerində qalır və limitə sayılır, bloku olmayan işlər növbəti planlamanı (08:30 və ya /plan) gözləyir. Plan yoxdursa, heç nə planlanmır. Eyni dəyər göndəriləndə heç nə dəyişmir.
 - Plan sahələri tarixçəyə yazılmır və tapşırığın "dəyişdirilmə" vaxtını dəyişmir.
 
 Bütün rəqəmlər `Planner` konfiqurasiya bölməsindən dəyişdirilə bilər (default-lar kodda: `PlannerOptions.cs`), məs. Render-də `Planner__MaxDeepPerDay=3` və ya `Planner__QuickWindows=15:00-18:00, 09:00-10:00`. Heç nə yazmaq lazım deyil.

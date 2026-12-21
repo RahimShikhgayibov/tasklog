@@ -19,7 +19,8 @@ public sealed record PlanInput(
     TimeZoneInfo Tz,
     IReadOnlyList<PlanTask> Tasks,
     IReadOnlyList<(DateTime StartUtc, DateTime EndUtc)> Busy,
-    PlannerOptions Options);
+    PlannerOptions Options,
+    Guid? OnlyTaskId = null);
 
 public sealed record PlannedBlock(Guid TaskId, DateTime StartUtc, DateTime EndUtc);
 
@@ -57,6 +58,11 @@ public sealed record DayPlan(IReadOnlyList<PlannedBlock> Blocks, IReadOnlyList<U
 /// started and the future ones still valid (no clash, within the limit,
 /// before the deadline); only tasks without a block, or whose block clashes,
 /// are placed. So the plan does not jump around.
+///
+/// With <see cref="PlanInput.OnlyTaskId"/> only that task is placed: every
+/// other block of the day stays exactly as it is and counts toward the daily
+/// limit, and tasks without a block are left alone (not even listed as
+/// unplanned). Used when one task's kind, estimate or deadline changes.
 /// </summary>
 public static class DayPlanner
 {
@@ -70,31 +76,39 @@ public static class DayPlanner
         var dayEnd = LocalToUtc(input.Day.AddDays(1), TimeOnly.MinValue, input.Tz);
         var earliest = RoundUp(now, o.RoundNowUpToMinutes, input.Tz);
 
+        bool HasBlockToday(PlanTask t) =>
+            t.PlannedStartUtc is { } s && t.PlannedEndUtc is { } e && s >= dayStart && s < dayEnd && e > s;
+
+        // Placing one task: the others' blocks are fixed, whatever their state.
+        bool Pinned(PlanTask t) => input.OnlyTaskId is { } only && t.Id != only && HasBlockToday(t);
+
+        bool IsCandidate(PlanTask t) =>
+            t.DueUtc is { } due && due < dayEnd && (input.OnlyTaskId is not { } only || t.Id == only);
+
         var ranked = input.Tasks
-            .Where(t => t.DueUtc is { } due && due < dayEnd)
+            .Where(t => Pinned(t) || IsCandidate(t))
             .OrderBy(t => t.DueUtc < now ? 0 : 1)
             .ThenByDescending(t => t.Priority)
             .ThenBy(t => t.DueUtc)
             .ThenBy(t => t.CreatedUtc)
             .ToList();
 
-        bool HasBlockToday(PlanTask t) =>
-            t.PlannedStartUtc is { } s && t.PlannedEndUtc is { } e && s >= dayStart && s < dayEnd && e > s;
-
         bool HasStarted(PlanTask t) => HasBlockToday(t) && t.PlannedStartUtc <= now;
 
-        // ---- 1. Who gets a block at all. Started blocks stay and count first.
+        bool Kept(PlanTask t) => HasStarted(t) || Pinned(t);
+
+        // ---- 1. Who gets a block at all. Started (and pinned) blocks stay and count first.
         var unplanned = new List<UnplannedTask>();
         var used = new Dictionary<TaskKind, int> { [TaskKind.Deep] = 0, [TaskKind.Quick] = 0 };
         var selected = new HashSet<Guid>();
 
-        foreach (var t in ranked.Where(HasStarted))
+        foreach (var t in ranked.Where(Kept))
         {
             selected.Add(t.Id);
             used[t.Kind]++;
         }
 
-        foreach (var t in ranked.Where(t => !HasStarted(t)))
+        foreach (var t in ranked.Where(t => !Kept(t)))
         {
             if (used[t.Kind] < o.MaxPerDay(t.Kind))
             {
@@ -129,13 +143,13 @@ public static class DayPlanner
                 ? due
                 : null;
 
-        // ---- 2. Started blocks are not touched.
-        foreach (var t in ranked.Where(t => selected.Contains(t.Id) && HasStarted(t)))
+        // ---- 2. Started (and pinned) blocks are not touched.
+        foreach (var t in ranked.Where(Kept))
             Book(t, t.PlannedStartUtc!.Value, t.PlannedEndUtc!.Value);
 
         // ---- 3. Future blocks that are still valid stay where they are.
         var toPlace = new List<PlanTask>();
-        foreach (var t in ranked.Where(t => selected.Contains(t.Id) && !HasStarted(t)))
+        foreach (var t in ranked.Where(t => selected.Contains(t.Id) && !Kept(t)))
         {
             var valid = HasBlockToday(t)
                         && t.PlannedStartUtc >= earliest
