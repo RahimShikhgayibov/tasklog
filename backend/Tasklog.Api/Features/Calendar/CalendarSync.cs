@@ -27,18 +27,23 @@ public sealed class CalendarSync(
     public const string DeepColor = "9";  // blueberry
     public const string QuickColor = "5"; // banana
     public const string DonePrefix = "✅ ";
+    private const string Cancelled = "cancelled";
+
+    private readonly List<Guid> _removed = [];
 
     /// <summary>One sync at a time, so two can never create the same event twice.</summary>
     private static readonly SemaphoreSlim Gate = new(1, 1);
 
-    public async Task SyncTodayAsync(DateTime nowUtc, TimeZoneInfo tz, CancellationToken ct)
+    /// <returns>The tasks whose block was taken away because the user deleted its event in Google.</returns>
+    public async Task<IReadOnlyList<Guid>> SyncTodayAsync(DateTime nowUtc, TimeZoneInfo tz, CancellationToken ct)
     {
-        if (!access.IsEnabled) return;
+        if (!access.IsEnabled) return [];
 
+        _removed.Clear();
         await Gate.WaitAsync(ct);
         try
         {
-            if (!await access.IsConnectedAsync(ct)) return;
+            if (!await access.IsConnectedAsync(ct)) return [];
             await SyncAsync(nowUtc, tz, ct);
             access.RecordSuccess();
         }
@@ -54,6 +59,7 @@ public sealed class CalendarSync(
         }
 
         await SaveAsync(ct);
+        return _removed.ToList();
     }
 
     private async Task SyncAsync(DateTime nowUtc, TimeZoneInfo tz, CancellationToken ct)
@@ -68,12 +74,16 @@ public sealed class CalendarSync(
             .ToListAsync(ct);
         bool HasBlockToday(TaskItem t) =>
             !t.IsCompleted && t.PlannedStart >= start && t.PlannedStart < end && t.PlannedEnd > t.PlannedStart;
-        todayBlocks.Set(day, tasks.Where(HasBlockToday).Select(t => new TodayBlock(t.Id, t.Title, t.Kind, t.PlannedStart!.Value, t.PlannedEnd!.Value)));
+        void SetTodayBlocks() =>
+            todayBlocks.Set(day, tasks.Where(HasBlockToday).Select(t => new TodayBlock(t.Id, t.Title, t.Kind, t.PlannedStart!.Value, t.PlannedEnd!.Value)));
+        SetTodayBlocks();
 
         var token = await access.GetAccessTokenAsync(ct);
         if (token is null) return; // the connection just broke (handled by CalendarAccess)
 
-        var ours = await google.ListEventsAsync(token, start, end, onlyOurs: true, ct);
+        // A deleted event is normally left out of the list; if Google sends it anyway, it counts as gone.
+        var ours = (await google.ListEventsAsync(token, start, end, onlyOurs: true, ct))
+            .Where(e => e.Status != Cancelled).ToList();
 
         // Events of tasks not loaded yet (completed or moved): load those tasks; deleted ones stay unknown.
         var unknown = ours.Select(TaskIdOf).OfType<Guid>().Where(id => tasks.All(t => t.Id != id)).Distinct().ToList();
@@ -91,18 +101,29 @@ public sealed class CalendarSync(
             if (existing is not null)
             {
                 handled.Add(existing.Id);
-                if (Differs(existing, write) && !await google.PatchEventAsync(token, existing.Id, write, ct))
-                    existing = null; // deleted in between: create it again
-            }
-            else if (task.CalendarEventId is { } linked && await google.PatchEventAsync(token, linked, write, ct))
-            {
-                // Its event was outside today (moved by hand to another day): brought back.
-                handled.Add(linked);
+                if (!Differs(existing, write) || await google.PatchEventAsync(token, existing.Id, write, ct))
+                    task.CalendarEventId = existing.Id;
+                else
+                    RemovedByUser(task); // deleted in between
                 continue;
             }
 
-            task.CalendarEventId = existing?.Id ?? await google.InsertEventAsync(token, write, ct);
+            if (task.CalendarEventId is { } linked)
+            {
+                // Linked, but not in today's list: deleted in the calendar, or moved by hand to another day.
+                var found = await google.GetEventAsync(token, linked, ct);
+                if (found is not null && found.Status != Cancelled && await google.PatchEventAsync(token, linked, write, ct))
+                    handled.Add(linked); // moved: brought back to the block's time
+                else
+                    RemovedByUser(task);
+                continue;
+            }
+
+            // Never had an event (first sync, or an earlier try failed): create it.
+            task.CalendarEventId = await google.InsertEventAsync(token, write, ct);
         }
+
+        SetTodayBlocks();
 
         // 2. Our events today without a block: ✅ for a completed task, otherwise gone.
         foreach (var e in ours.Where(e => !handled.Contains(e.Id)))
@@ -146,6 +167,19 @@ public sealed class CalendarSync(
         {
             log.LogWarning("Google Calendar: could not store the sync result: {Error}", ex.GetType().Name);
         }
+    }
+
+    /// <summary>
+    /// The user deleted the block's event in Google Calendar: that means "not
+    /// this block". The block goes (no history, like every plan change) and no
+    /// new event is made. The next planning (08:30, /plan) may place the task again.
+    /// </summary>
+    private void RemovedByUser(TaskItem task)
+    {
+        task.PlannedStart = null;
+        task.PlannedEnd = null;
+        task.CalendarEventId = null;
+        _removed.Add(task.Id);
     }
 
     private GoogleEventWrite ToWrite(TaskItem task) => ToWrite(task, task.PlannedStart!.Value, task.PlannedEnd!.Value, done: false);

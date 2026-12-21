@@ -97,7 +97,7 @@ public sealed class FakeGoogleCalendarClient : IGoogleCalendarClient
         public DateTime? StartUtc { get; set; }
         public DateTime? EndUtc { get; set; }
         public bool AllDay { get; init; }
-        public string? Status { get; init; } = "confirmed";
+        public string? Status { get; set; } = "confirmed";
         public string? Transparency { get; init; }
         public bool Declined { get; init; }
         public Dictionary<string, string> Private { get; init; } = [];
@@ -165,7 +165,21 @@ public sealed class FakeGoogleCalendarClient : IGoogleCalendarClient
         }
     }
 
+    /// <summary>Deleted for good: Google answers 404.</summary>
     public void Remove(string eventId) { lock (_lock) _events.Remove(eventId); }
+
+    /// <summary>Deleted in the calendar the usual way: kept as "cancelled", left out of lists.</summary>
+    public void Cancel(string eventId) { lock (_lock) _events[eventId].Status = "cancelled"; }
+
+    /// <summary>An event put on another day by hand.</summary>
+    public void MoveTo(string eventId, DateTime startUtc, DateTime endUtc)
+    {
+        lock (_lock)
+        {
+            _events[eventId].StartUtc = startUtc;
+            _events[eventId].EndUtc = endUtc;
+        }
+    }
 
     private void Record(string call) { lock (_lock) _calls.Add(call); }
 
@@ -197,6 +211,7 @@ public sealed class FakeGoogleCalendarClient : IGoogleCalendarClient
         lock (_lock)
         {
             IReadOnlyList<GoogleEvent> result = _events.Values
+                .Where(e => e.Status != "cancelled" || !onlyOurs) // like Google without showDeleted (meetings: to test the filter)
                 .Where(e => !onlyOurs || e.Private.GetValueOrDefault(GoogleCalendarClient.ManagedBy) == GoogleCalendarClient.ManagedByValue)
                 .Where(e => e.AllDay || (e.StartUtc < toUtc && e.EndUtc > fromUtc))
                 .OrderBy(e => e.StartUtc)
@@ -204,6 +219,19 @@ public sealed class FakeGoogleCalendarClient : IGoogleCalendarClient
                     new Dictionary<string, string>(e.Private)))
                 .ToList();
             return Task.FromResult(result);
+        }
+    }
+
+    public Task<GoogleEvent?> GetEventAsync(string accessToken, string eventId, CancellationToken ct)
+    {
+        Record("get");
+        if (ListFailure is { } failure) throw failure;
+        lock (_lock)
+        {
+            return Task.FromResult(_events.TryGetValue(eventId, out var e)
+                ? new GoogleEvent(e.Id, e.Summary, e.Status, e.Transparency, e.StartUtc, e.EndUtc, e.AllDay, e.Declined,
+                    new Dictionary<string, string>(e.Private))
+                : null);
         }
     }
 

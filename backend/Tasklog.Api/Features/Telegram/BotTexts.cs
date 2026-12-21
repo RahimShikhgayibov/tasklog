@@ -259,6 +259,7 @@ public static class BotTexts
     {
         UnplannedReason.DailyLimit => "limit",
         UnplannedReason.NoTimeBeforeDeadline => "son tarixdən əvvəl vaxt yoxdur",
+        UnplannedReason.RemovedInCalendar => "bloku təqvimdə silinib",
         _ => "boş vaxt yoxdur"
     };
 

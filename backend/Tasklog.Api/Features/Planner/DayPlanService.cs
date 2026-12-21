@@ -62,13 +62,16 @@ public sealed class DayPlanService(AppDbContext db, IBusySource busy, PlannerOpt
         }
 
         await db.SaveChangesAsync(ct); // bookkeeping only: no history entries, UpdatedAt untouched
-        await calendar.SyncTodayAsync(nowUtc, tz, ct); // after the save; best effort, never throws
+        // After the save; best effort, never throws. Blocks whose event the user deleted in Google are gone now.
+        var removed = await calendar.SyncTodayAsync(nowUtc, tz, ct);
 
         var byId = tasks.ToDictionary(t => t.Id);
         return new DayPlanView(
             day,
-            plan.Blocks.Select(b => new PlanEntry(byId[b.TaskId], b.StartUtc, b.EndUtc)).ToList(),
-            plan.Unplanned.Select(u => (byId[u.TaskId], u.Reason)).ToList(),
+            plan.Blocks.Where(b => !removed.Contains(b.TaskId)).Select(b => new PlanEntry(byId[b.TaskId], b.StartUtc, b.EndUtc)).ToList(),
+            plan.Unplanned.Select(u => (byId[u.TaskId], u.Reason))
+                .Concat(plan.Blocks.Where(b => removed.Contains(b.TaskId)).Select(b => (byId[b.TaskId], UnplannedReason.RemovedInCalendar)))
+                .ToList(),
             busyDay.Events,
             busyDay.Failed);
     }

@@ -37,6 +37,9 @@ public interface IGoogleCalendarClient
     /// <param name="onlyOurs">Only the events this app wrote (managed_by = tasklog).</param>
     Task<IReadOnlyList<GoogleEvent>> ListEventsAsync(string accessToken, DateTime fromUtc, DateTime toUtc, bool onlyOurs, CancellationToken ct);
 
+    /// <summary>One event by id, whatever its day. Null when it is gone (404/410); a deleted event may also come back with status "cancelled".</summary>
+    Task<GoogleEvent?> GetEventAsync(string accessToken, string eventId, CancellationToken ct);
+
     /// <returns>The new event's id.</returns>
     Task<string> InsertEventAsync(string accessToken, GoogleEventWrite e, CancellationToken ct);
 
@@ -137,6 +140,17 @@ public sealed class GoogleCalendarClient(HttpClient http, GoogleCalendarSettings
         } while (pageToken is not null);
 
         return events;
+    }
+
+    public async Task<GoogleEvent?> GetEventAsync(string accessToken, string eventId, CancellationToken ct)
+    {
+        using var request = Authorized(HttpMethod.Get, EventsUrl + "/" + Uri.EscapeDataString(eventId), accessToken);
+        using var response = await http.SendAsync(request, ct);
+        if (IsGone(response.StatusCode)) return null;
+        if (!response.IsSuccessStatusCode) throw await FailureAsync("events.get", response, ct);
+
+        var found = await response.Content.ReadFromJsonAsync<EventJson>(Json, ct);
+        return found is null ? null : ToEvent(found);
     }
 
     public async Task<string> InsertEventAsync(string accessToken, GoogleEventWrite e, CancellationToken ct)

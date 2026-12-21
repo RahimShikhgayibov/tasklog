@@ -171,15 +171,83 @@ public sealed class CalendarSyncTests(CalendarApp app) : IClassFixture<CalendarA
         Assert.Null((await app.DbAsync(db => db.CalendarConnections.AsNoTracking().SingleAsync())).LastError);
     }
 
+    public static TheoryData<string> DeletedWays => ["404", "cancelled"];
+
+    [Theory]
+    [MemberData(nameof(DeletedWays))]
+    public async Task An_event_deleted_in_google_means_the_block_is_not_wanted(string how)
+    {
+        var (deep, quick) = await PlannedDayAsync();
+        var eventId = app.Google.BlockOf(deep.Id)!.Id;
+        if (how == "404") app.Google.Remove(eventId);
+        else app.Google.Cancel(eventId);
+
+        await app.SayAsync("/plan");
+
+        var stored = await Load(deep.Id);
+        Assert.Equal((null, null, null), (stored.PlannedStart, stored.PlannedEnd, stored.CalendarEventId));
+        Assert.DoesNotContain("insert", app.Google.Calls);  // not made again
+        Assert.Equal(Today(15), (await Load(quick.Id)).PlannedStart); // the other block stays
+        var text = app.Telegram.Sent[^1].Text!;
+        Assert.DoesNotContain("🎯 Hesabat", text);
+        Assert.Contains("+1 iş vaxtsız qaldı: bloku təqvimdə silinib", text);
+
+        // No history entry, no UpdatedAt change: a plan change like the others.
+        Assert.Empty(await app.DbAsync(db => db.ActivityEntries.Where(a => a.TaskId == deep.Id && a.Action == ActivityAction.Updated).ToListAsync()));
+    }
+
     [Fact]
-    public async Task An_event_deleted_in_google_comes_back_at_the_next_sync()
+    public async Task Deleted_by_a_sync_from_another_change_too()
+    {
+        var (deep, quick) = await PlannedDayAsync();
+        app.Google.Cancel(app.Google.BlockOf(deep.Id)!.Id);
+
+        await app.PressAsync($"t:{quick.Id}"); // any change that syncs
+
+        Assert.Null((await Load(deep.Id)).PlannedStart);
+        Assert.DoesNotContain("insert", app.Google.Calls);
+    }
+
+    [Fact]
+    public async Task An_event_moved_by_hand_to_another_day_is_brought_back()
     {
         var (deep, _) = await PlannedDayAsync();
-        app.Google.Remove(app.Google.BlockOf(deep.Id)!.Id);
+        var eventId = app.Google.BlockOf(deep.Id)!.Id;
+        app.Google.MoveTo(eventId, Today(10).AddDays(1), Today(11, 30).AddDays(1));
+
+        await app.SayAsync("/plan");
+
+        var e = app.Google.BlockOf(deep.Id)!;
+        Assert.Equal((eventId, Today(10)), (e.Id, e.StartUtc));
+        Assert.Equal(Today(10), (await Load(deep.Id)).PlannedStart);
+    }
+
+    [Fact]
+    public async Task A_block_that_never_got_an_event_gets_one()
+    {
+        await NewDayAsync();
+        var deep = await Create("Hesabat", "Deep");
+        app.Google.WriteFailure = new GoogleApiException("events.insert", 503, "UNAVAILABLE");
+        await app.SayAsync("/plan");
+        Assert.Null((await Load(deep.Id)).CalendarEventId);
+        app.Google.WriteFailure = null;
 
         await app.SayAsync("/plan");
 
         Assert.Equal(Today(10), app.Google.BlockOf(deep.Id)!.StartUtc);
-        Assert.Equal(app.Google.BlockOf(deep.Id)!.Id, (await Load(deep.Id)).CalendarEventId);
+        Assert.DoesNotContain("get", app.Google.Calls); // nothing to look up: no event id
+    }
+
+    [Fact]
+    public async Task After_a_deleted_block_the_next_planning_may_place_the_task_again()
+    {
+        var (deep, _) = await PlannedDayAsync();
+        app.Google.Remove(app.Google.BlockOf(deep.Id)!.Id);
+        await app.SayAsync("/plan"); // the block goes
+
+        await app.SayAsync("/plan"); // a new plan
+
+        Assert.Equal(Today(10), (await Load(deep.Id)).PlannedStart);
+        Assert.NotNull(app.Google.BlockOf(deep.Id));
     }
 }
