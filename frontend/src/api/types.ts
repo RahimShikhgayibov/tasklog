@@ -3,6 +3,8 @@
 
 export type Priority = "Low" | "Medium" | "High";
 export type Recurrence = "None" | "Daily" | "Weekdays" | "Weekly" | "Monthly";
+/** ⚡ Vacib iş / 🎯 Dərin fokus — how the day planner treats a task. */
+export type TaskKind = "Quick" | "Deep";
 export type ActivityAction = "Created" | "Updated" | "Completed" | "Reopened" | "Deleted";
 export type ActivityEntityType = "Task" | "SubTask";
 
@@ -39,6 +41,8 @@ export interface CreateTaskInput {
   tags?: string[];
   recurrence?: Recurrence;
   subTasks?: string[];
+  kind?: TaskKind;
+  estimateMinutes?: number | null;
 }
 
 export interface UpdateTaskInput {

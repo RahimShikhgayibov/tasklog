@@ -148,7 +148,7 @@ public sealed class TelegramBot(
             var parsed = QuickAddParser.Parse(line, categories, Now, Tz);
             var (task, validation) = await tasks.CreateAsync(new CreateTaskRequest(
                 parsed.Title, null, parsed.Priority, parsed.DueAtUtc, parsed.CategoryId,
-                [.. parsed.Tags], parsed.Recurrence, null), ct);
+                [.. parsed.Tags], parsed.Recurrence, null, parsed.Kind, parsed.EstimateMinutes), ct);
 
             if (task is null)
             {

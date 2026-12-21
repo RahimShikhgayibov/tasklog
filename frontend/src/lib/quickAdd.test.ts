@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import shared from "../../../shared/quick-add-cases.json";
-import type { Category, Priority, Recurrence } from "../api/types";
+import type { Category, Priority, Recurrence, TaskKind } from "../api/types";
 import { parseQuickAdd, type QuickAddResult } from "./quickAdd";
 
 // The same cases are checked against the server's parser (QuickAddParserTests
@@ -15,6 +15,8 @@ interface SharedCase {
     category?: string;
     dueAt?: string;
     recurrence?: string;
+    kind?: string;
+    estimateMinutes?: number;
   };
 }
 
@@ -32,6 +34,8 @@ describe("parseQuickAdd (shared/quick-add-cases.json)", () => {
     if (e.category) expected.categoryId = categories.find((x) => x.name === e.category)!.id;
     if (e.dueAt) expected.dueAt = new Date(e.dueAt);
     if (e.recurrence) expected.recurrence = e.recurrence as Recurrence;
+    if (e.kind) expected.kind = e.kind as TaskKind;
+    if (e.estimateMinutes) expected.estimateMinutes = e.estimateMinutes;
 
     expect(parseQuickAdd(c.input, categories, now)).toEqual(expected);
   });

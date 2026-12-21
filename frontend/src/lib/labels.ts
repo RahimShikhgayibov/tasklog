@@ -1,4 +1,4 @@
-import type { ActivityEntry, FieldChange, Priority, Recurrence } from "../api/types";
+import type { ActivityEntry, FieldChange, Priority, Recurrence, TaskKind } from "../api/types";
 import { formatDateTime } from "./dates";
 
 export const PRIORITIES: { value: Priority; label: string }[] = [
@@ -14,6 +14,19 @@ export const RECURRENCES: { value: Recurrence; label: string }[] = [
   { value: "Weekly", label: "Hər həftə" },
   { value: "Monthly", label: "Hər ay" },
 ];
+
+export const KINDS: { value: TaskKind; label: string; icon: string; defaultMinutes: number }[] = [
+  { value: "Quick", label: "Vacib iş", icon: "⚡", defaultMinutes: 30 },
+  { value: "Deep", label: "Dərin fokus", icon: "🎯", defaultMinutes: 90 },
+];
+
+export const kindLabel = (k: TaskKind) => {
+  const kind = KINDS.find((x) => x.value === k);
+  return kind ? `${kind.icon} ${kind.label}` : k;
+};
+
+/** The estimate the planner uses when none is set. */
+export const defaultMinutes = (k: TaskKind) => KINDS.find((x) => x.value === k)?.defaultMinutes ?? 30;
 
 export const priorityLabel = (p: Priority) => PRIORITIES.find((x) => x.value === p)?.label ?? p;
 export const recurrenceLabel = (r: Recurrence) => RECURRENCES.find((x) => x.value === r)?.label ?? r;

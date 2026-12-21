@@ -11,7 +11,9 @@ public sealed record QuickAddResult(
     Priority? Priority,
     Guid? CategoryId,
     DateTime? DueAtUtc,
-    Recurrence? Recurrence);
+    Recurrence? Recurrence,
+    TaskKind? Kind = null,
+    int? EstimateMinutes = null);
 
 /// <summary>
 /// The server-side twin of frontend/src/lib/quickAdd.ts (used by the Telegram
@@ -53,6 +55,11 @@ public static class QuickAddParser
         (Re("birigün"), 2)
     ];
 
+    private static readonly Regex KindRe = Re("~(?:dərin|derin)");
+
+    // Minutes: ~45dəq ~45deq ~45d; hours: ~2saat ~2s ~1.5saat ~1,5saat.
+    private static readonly Regex EstimateRe = Re("~([0-9]+(?:[.,][0-9]+)?)(dəq|deq|saat|d|s)");
+
     // [0-9], not \d: .NET's \d also matches other scripts' digits, JavaScript's doesn't.
     private static readonly Regex DateRe = Re(@"([0-9]{1,2})\.([0-9]{1,2})(?:\.([0-9]{4}))?");
     private static readonly Regex TimeRe = Re("([01]?[0-9]|2[0-3]):([0-5][0-9])");
@@ -85,6 +92,22 @@ public static class QuickAddParser
         Priority? priority = null;
         foreach (var (pattern, value) in PriorityWords)
             if (Take(pattern) is not null) { priority = value; break; }
+
+        TaskKind? kind = Take(KindRe) is not null ? TaskKind.Deep : null;
+
+        // Before dates, so "~1.5saat" is not read as a date. Only a valid length is taken out.
+        int? estimate = null;
+        if (EstimateRe.Match(text) is { Success: true } est)
+        {
+            var value = double.Parse(est.Groups[1].Value.Replace(',', '.'), System.Globalization.CultureInfo.InvariantCulture);
+            var unit = AzLower(est.Groups[2].Value);
+            var minutes = Math.Round(unit is "saat" or "s" ? value * 60 : value, MidpointRounding.AwayFromZero);
+            if (minutes is >= Common.Validation.MinEstimateMinutes and <= Common.Validation.MaxEstimateMinutes)
+            {
+                estimate = (int)minutes;
+                text = text[..est.Index] + " " + text[(est.Index + est.Length)..];
+            }
+        }
 
         Guid? categoryId = null;
         if (Take(CategoryRe) is { } cat)
@@ -126,7 +149,9 @@ public static class QuickAddParser
             priority,
             categoryId,
             dueLocal is { } local ? ToUtc(local, tz) : null,
-            recurrence);
+            recurrence,
+            kind,
+            estimate);
     }
 
     /// <summary>Azerbaijani lower case without depending on the server's culture data: İ → i, I → ı.</summary>

@@ -1,5 +1,5 @@
 {
-  "about": "Quick-add cases shared by frontend/src/lib/quickAdd.test.ts (Vitest) and backend QuickAddParserTests (xUnit). Times are local wall-clock times without a zone: 'now' is Wednesday 4 Nov 2026, 13:00. Fields left out of 'expected' must be empty.",
+  "about": "Quick-add cases shared by frontend/src/lib/quickAdd.test.ts (Vitest) and backend QuickAddParserTests (xUnit). Times are local wall-clock times without a zone: 'now' is Wednesday 4 Nov 2026, 13:00. Fields left out of 'expected' must be empty (kind: none means the default, Quick).",
   "now": "2026-11-04T13:00:00",
   "timeZone": "Asia/Baku",
   "categories": [
@@ -66,6 +66,46 @@
       "name": "does not treat words that merely contain 'sabah' as a day",
       "input": "Sabahlıq idman",
       "expected": { "title": "Sabahlıq idman", "tags": [] }
+    },
+    {
+      "name": "~dərin and ~2saat set the kind and the estimate",
+      "input": "Hesabat yaz ~dərin ~2saat sabah 10:00",
+      "expected": { "title": "Hesabat yaz", "tags": [], "kind": "Deep", "estimateMinutes": 120, "dueAt": "2026-11-05T10:00:00" }
+    },
+    {
+      "name": "~derin without the Azerbaijani letter and ~45d minutes",
+      "input": "Kod review ~derin ~45d",
+      "expected": { "title": "Kod review", "tags": [], "kind": "Deep", "estimateMinutes": 45 }
+    },
+    {
+      "name": "~15dəq is minutes",
+      "input": "Banka zəng ~15dəq",
+      "expected": { "title": "Banka zəng", "tags": [], "estimateMinutes": 15 }
+    },
+    {
+      "name": "~20deq without the Azerbaijani letter",
+      "input": "Sənədi göndər ~20deq !1",
+      "expected": { "title": "Sənədi göndər", "tags": [], "priority": "High", "estimateMinutes": 20 }
+    },
+    {
+      "name": "~1.5saat is not read as a date",
+      "input": "Kitab oxu ~1.5saat",
+      "expected": { "title": "Kitab oxu", "tags": [], "estimateMinutes": 90 }
+    },
+    {
+      "name": "~1,5saat with a decimal comma",
+      "input": "Oxu ~1,5saat",
+      "expected": { "title": "Oxu", "tags": [], "estimateMinutes": 90 }
+    },
+    {
+      "name": "~2s means two hours",
+      "input": "Qaçış ~2s",
+      "expected": { "title": "Qaçış", "tags": [], "estimateMinutes": 120 }
+    },
+    {
+      "name": "an estimate outside 5–480 minutes stays in the title",
+      "input": "Uzun iş ~600dəq və qısa ~3d",
+      "expected": { "title": "Uzun iş ~600dəq və qısa ~3d", "tags": [] }
     }
   ]
 }
