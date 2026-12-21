@@ -63,16 +63,18 @@ Telefonda bota yazdığın hər sətir Tasklog-da tapşırığa çevrilir. Bot s
 6. (İstəyə görə) @BotFather → `/setcommands` → botu seç və yaz:
    ```
    bugun - Bu günün işləri
+   plan - Günün planı
    indi - İndi nə edim?
    ```
 
 **Tokeni heç vaxt chat-ə, koda və ya commit-ə yazma.** Yalnız Render-in Environment bölməsinə. Token yayılıbsa, @BotFather → `/revoke` ilə yenisini al və Render-də dəyiş.
 
 **İstifadə:**
-- **Adi mətn** — hər boş olmayan sətir bir tapşırıqdır, [sürətli əlavə](#sürətli-əlavə) işarələri ilə (`Hesabat hazırla sabah 15:00 !yüksək @İş`). Bir mesajda ən çox 20 sətir. Hər tapşırığın altında düymələr: **✅ Bitdi**, **⏭️ Sabah**, **↩️ Geri al** (silir; tarixçədə qalır).
+- **Adi mətn** — hər boş olmayan sətir bir tapşırıqdır, [sürətli əlavə](#sürətli-əlavə) işarələri ilə (`Hesabat hazırla sabah 15:00 !yüksək @İş`). Bir mesajda ən çox 20 sətir. Hər tapşırığın altında düymələr: **✅ Bitdi**, **⏭️ Sabah**, **↩️ Geri al** (silir; tarixçədə qalır) və növ düyməsi **🎯 Dərin** / **⚡ Vacib**.
 - **/bugun** — gecikənlər və bu günün açıq işləri; hər birinin yanında ✅ düyməsi.
-- **/indi** — indi nə edim: ilk gecikən iş, yoxdursa bu günün ən erkən işi.
-- **08:30** — səhər brifinqi. **21:00** — axşam xülasəsi və **⏭️ Qalanları sabaha keçir** düyməsi (özü heç nəyi keçirmir).
+- **/plan** — günü yenidən planlayır və planı göstərir (bax: [Avtomatik plan](#avtomatik-plan)).
+- **/indi** — indi nə edim: planda indi gedən blok, yoxdursa növbəti blok; plan yoxdursa ilk gecikən iş, o da yoxdursa bu günün ən erkən işi.
+- **08:30** — günü planlayır, sonra səhər brifinqi (planla birlikdə). **21:00** — axşam xülasəsi və **⏭️ Qalanları sabaha keçir** düyməsi (özü heç nəyi keçirmir).
 
 Bot yalnız `Telegram__AllowedUserId`-dəki istifadəçiyə cavab verir. Başqaları heç bir cavab almır.
 
@@ -149,8 +151,34 @@ Sürətli əlavə sətrində bu işarələr tanınır:
 | `bu gün` / `sabah` / `birigün` / `20.11` | gün |
 | `15:00` | saat |
 | `hər gün` / `iş günləri` / `hər həftə` / `hər ay` | təkrar |
+| `~dərin` / `~derin` | 🎯 dərin fokus işi (yoxsa ⚡ vacib iş) |
+| `~45dəq` / `~45deq` / `~45d` | müddət, dəqiqə |
+| `~2saat` / `~2s` / `~1.5saat` / `~1,5saat` | müddət, saat (5 dəq – 8 saat; bu aralıqdan kənar yazı başlıqda qalır) |
 
 Eyni parser serverdə də var (Telegram botu üçün): `QuickAddParser.cs`. İkisi də `shared/quick-add-cases.json`-dakı eyni hallarla test olunur. Parser-i dəyişəndə hər ikisini dəyiş və o fayla yeni hal əlavə et.
+
+### Avtomatik plan
+
+Hər tapşırığın **növü** var: **⚡ Vacib iş** (qısa məcburi iş: zəng, bank, forma; default) və ya **🎯 Dərin fokus** (uzun, sakit blok istəyən iş). İstəyə görə **müddət** (5–480 dəq): yazılmayıbsa 🎯 üçün 90, ⚡ üçün 30 dəqiqə sayılır.
+
+Plan Telegram botu ilə işləyir: hər gün **08:30**-da səhər brifinqindən əvvəl və **/plan** yazanda. Arxa fonda dövri yenidən planlama yoxdur. Qaydalar:
+
+- Yalnız son tarixi bu günün sonuna qədər olan açıq işlər planlanır (gecikənlər də). Tarixsiz işlər planlanmır.
+- Sıra: gecikənlər → prioritet (yüksəkdən) → daha erkən son tarix → daha köhnə iş.
+- Gündə ən çox **2 🎯** və **3 ⚡** iş; artığı vaxtsız qalır ("limit").
+- 🎯 üçün pəncərələr bu sırayla: 10–15, 15–21, 09–10. ⚡ üçün: 15–18, 09–10, 18–21, sonra 10–15-dəki boşluqlar.
+- 🎯 blokdan sonra 15 dəq, ⚡ blokdan sonra 5 dəq fasilə; məşğul vaxtın (görüşün) ətrafında 5 dəq boşluq.
+- Blok keçmişdə başlamır: ən tez indi, 15 dəqiqəyə yuxarı yuvarlaqlaşdırılmış (13:07 → 13:15).
+- Son tarixin saatı varsa (23:59 deyil), blok ondan əvvəl bitməlidir; yer yoxdursa iş "son tarixdən əvvəl vaxt yoxdur" səbəbi ilə vaxtsız qalır.
+- **Sabitlik:** yenidən planlayanda başlamış bloklara və hələ keçərli olan gələcək bloklara toxunulmur; yalnız yeni, bloku olmayan və ya bloku toqquşan işlər yerləşdirilir.
+- Tamamlamaq, silmək, **⏭️ Sabah** və axşamkı **Qalanları sabaha keçir** yalnız həmin işin planını silir. Köhnə günlərin planı növbəti planlamada təmizlənir.
+- Plan sahələri tarixçəyə yazılmır və tapşırığın "dəyişdirilmə" vaxtını dəyişmir.
+
+Bütün rəqəmlər `Planner` konfiqurasiya bölməsindən dəyişdirilə bilər (default-lar kodda: `PlannerOptions.cs`), məs. Render-də `Planner__MaxDeepPerDay=3` və ya `Planner__QuickWindows=15:00-18:00, 09:00-10:00`. Heç nə yazmaq lazım deyil.
+
+Vebdə: detal panelində **Növ**, **Müddət (dəq)** və bu günün planı ("Plan: 10:00–11:30"); siyahıda 🎯 işarəsi və planın saatı.
+
+Məşğul vaxt üçün yer hazırdır (`IBusySource`), indi heç nə məşğul sayılmır. **Google Calendar ikinci hissədə gələcək.**
 
 ## API qısaca
 
@@ -179,7 +207,7 @@ backend/Tasklog.Api/
   Domain/       entity-lər və enum-lar
   Data/         AppDbContext, ActivityLogInterceptor, connection string
   Common/       TimeZoneResolver, Validation
-  Features/     Auth, Tasks, Categories, Activity, Journal, Stats, Export, Telegram
+  Features/     Auth, Tasks, Categories, Activity, Journal, Stats, Export, Telegram, Planner
 backend/Tasklog.Api.Tests/   inteqrasiya + unit testlər
 frontend/src/
   api/          fetch client, tiplər, React Query hook-ları
