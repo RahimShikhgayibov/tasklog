@@ -116,14 +116,14 @@ public sealed class TaskOperations(AppDbContext db, TimeProvider clock)
         return task;
     }
 
-    /// <summary>The task stays in the history. False when it did not exist.</summary>
-    public async Task<bool> DeleteAsync(Guid id, CancellationToken ct)
+    /// <summary>The task stays in the history. Returns the deleted task, or null when it did not exist.</summary>
+    public async Task<TaskItem?> DeleteAsync(Guid id, CancellationToken ct)
     {
         var task = await FindAsync(id, ct);
-        if (task is null) return false;
+        if (task is null) return null;
 
         db.Tasks.Remove(task);
         await db.SaveChangesAsync(ct);
-        return true;
+        return task;
     }
 }

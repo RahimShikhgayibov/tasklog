@@ -1,0 +1,294 @@
+using System.Text;
+using Microsoft.EntityFrameworkCore;
+using Tasklog.Api.Data;
+using Tasklog.Api.Domain;
+using Tasklog.Api.Features.Tasks;
+
+namespace Tasklog.Api.Features.Telegram;
+
+/// <summary>
+/// Handles one Telegram update: a message (a command or lines of tasks) or a
+/// button press. Tasks are created and changed through <see cref="TaskOperations"/>,
+/// so the bot follows exactly the API's rules (and lands in the history).
+/// </summary>
+public sealed class TelegramBot(
+    AppDbContext db,
+    TaskOperations tasks,
+    ITelegramClient telegram,
+    TelegramSettings settings,
+    TimeProvider clock,
+    ILogger<TelegramBot> log)
+{
+    private TimeZoneInfo Tz => settings.TimeZone;
+    private DateTime Now => clock.GetUtcNow().UtcDateTime;
+
+    public async Task HandleAsync(TgUpdate update, CancellationToken ct)
+    {
+        // Only the owner. Others get no answer at all (and the database is not touched).
+        var from = update.Message?.From?.Id ?? update.CallbackQuery?.From.Id;
+        if (from != settings.AllowedUserId)
+        {
+            log.LogInformation("Telegram update {UpdateId} from another user ignored", update.UpdateId);
+            return;
+        }
+
+        if (!await ClaimAsync(update.UpdateId, ct))
+        {
+            log.LogInformation("Telegram update {UpdateId} already handled; skipped", update.UpdateId);
+            return;
+        }
+
+        try
+        {
+            if (update.CallbackQuery is { } callback) await OnButtonAsync(callback, ct);
+            else if (update.Message is { } message) await OnMessageAsync(message, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Answer Telegram with 200 anyway: a retry would be skipped as a repeat.
+            log.LogError(ex, "Telegram update {UpdateId} failed", update.UpdateId);
+            await TryTellAsync(update, ct);
+        }
+    }
+
+    /// <summary>
+    /// Marks the update as handled, atomically: only the first of several
+    /// copies of an update (Telegram resends while the instance wakes up) wins.
+    /// The claim comes before the work, so a copy can never create tasks twice.
+    /// </summary>
+    private async Task<bool> ClaimAsync(long updateId, CancellationToken ct) =>
+        await db.BotStates
+            .Where(b => b.Id == BotState.SingletonId && b.LastUpdateId < updateId)
+            .ExecuteUpdateAsync(s => s.SetProperty(b => b.LastUpdateId, updateId), ct) == 1;
+
+    // ================================================================ messages
+
+    private async Task OnMessageAsync(TgMessage message, CancellationToken ct)
+    {
+        var chatId = message.Chat.Id;
+        var text = message.Text?.Trim();
+
+        if (string.IsNullOrEmpty(text))
+        {
+            await telegram.SendMessageAsync(chatId, "Hələlik yalnız mətn mesajlarını başa düşürəm.", null, ct);
+            return;
+        }
+
+        if (text.StartsWith('/'))
+        {
+            await OnCommandAsync(chatId, text, ct);
+            return;
+        }
+
+        await CreateTasksAsync(chatId, text, ct);
+    }
+
+    private async Task OnCommandAsync(long chatId, string text, CancellationToken ct)
+    {
+        // "/bugun@TasklogBot extra" → "/bugun"
+        var command = text.Split([' ', '\n'], 2)[0].Split('@')[0].ToLowerInvariant();
+
+        switch (command)
+        {
+            case "/start":
+                var state = await db.BotStates.SingleAsync(b => b.Id == BotState.SingletonId, ct);
+                state.LinkedChatId = chatId;
+                await db.SaveChangesAsync(ct);
+                await telegram.SendMessageAsync(chatId, BotTexts.Welcome, null, ct);
+                break;
+
+            case "/bugun" or "/bugün":
+                var (listHtml, listKeyboard) = BotTexts.TodayList(await TodayAsync(ct), Tz);
+                await telegram.SendMessageAsync(chatId, listHtml, listKeyboard, ct);
+                break;
+
+            case "/indi":
+                var (nowHtml, nowKeyboard) = BotTexts.Now(await TodayAsync(ct), Tz);
+                await telegram.SendMessageAsync(chatId, nowHtml, nowKeyboard, ct);
+                break;
+
+            default:
+                await telegram.SendMessageAsync(chatId, "Bu komandanı tanımıram.\n\n" + BotTexts.Welcome, null, ct);
+                break;
+        }
+    }
+
+    /// <summary>Every non-empty line becomes a task, in quick-add syntax.</summary>
+    private async Task CreateTasksAsync(long chatId, string text, CancellationToken ct)
+    {
+        var lines = text.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).ToList();
+        if (lines.Count > BotTexts.MaxLinesPerMessage)
+        {
+            await telegram.SendMessageAsync(chatId,
+                $"Bir mesajda ən çox {BotTexts.MaxLinesPerMessage} sətir ola bilər, bu mesajda {lines.Count} sətir var. " +
+                "Heç nə yaradılmadı — mesajı bölüb yenidən göndər.", null, ct);
+            return;
+        }
+
+        var categories = await db.Categories.AsNoTracking()
+            .Select(c => new QuickAddCategory(c.Id, c.Name))
+            .ToListAsync(ct);
+        var names = categories.ToDictionary(c => c.Id, c => c.Name);
+
+        foreach (var line in lines)
+        {
+            var parsed = QuickAddParser.Parse(line, categories, Now, Tz);
+            var (task, validation) = await tasks.CreateAsync(new CreateTaskRequest(
+                parsed.Title, null, parsed.Priority, parsed.DueAtUtc, parsed.CategoryId,
+                [.. parsed.Tags], parsed.Recurrence, null), ct);
+
+            if (task is null)
+            {
+                await telegram.SendMessageAsync(chatId,
+                    $"⚠️ Yaradılmadı: <i>{BotTexts.Escape(BotTexts.Short(line, 100))}</i>\n{BotTexts.Escape(validation.FirstError ?? "")}",
+                    null, ct);
+                continue;
+            }
+
+            var category = task.CategoryId is { } id ? names.GetValueOrDefault(id) : null;
+            var (html, keyboard) = BotTexts.Created(task, category, Now, Tz);
+            await telegram.SendMessageAsync(chatId, html, keyboard, ct);
+        }
+    }
+
+    // ================================================================ buttons
+
+    private sealed record ButtonResult(string Toast, string? Html, InlineKeyboard? Keyboard = null);
+
+    private async Task OnButtonAsync(TgCallbackQuery callback, CancellationToken ct)
+    {
+        ButtonResult result;
+        try
+        {
+            result = await PressAsync(callback.Data ?? "", ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            log.LogError(ex, "Telegram button failed");
+            result = new ButtonResult("Xəta baş verdi, bir az sonra yenə yoxla.", null);
+        }
+
+        // Always answer, or the button keeps spinning.
+        await telegram.AnswerCallbackQueryAsync(callback.Id, result.Toast, ct);
+
+        if (result.Html is not null && callback.Message is { } message)
+            await EditAsync(message.Chat.Id, message.MessageId, result.Html, result.Keyboard, ct);
+    }
+
+    private Task<ButtonResult> PressAsync(string data, CancellationToken ct)
+    {
+        var colon = data.IndexOf(':');
+        var (kind, arg) = colon < 0 ? (data, "") : (data[..colon], data[(colon + 1)..]);
+
+        if (kind == "r" && arg == "today") return MoveRestToTomorrowAsync(ct);
+        if (!Guid.TryParse(arg, out var id)) return Task.FromResult(new ButtonResult("Bu düymə artıq işləmir.", null));
+
+        return kind switch
+        {
+            "d" => DoneAsync(id, ct),
+            "dl" => DoneFromListAsync(id, ct),
+            "t" => TomorrowAsync(id, ct),
+            "u" => UndoAsync(id, ct),
+            _ => Task.FromResult(new ButtonResult("Bu düymə artıq işləmir.", null))
+        };
+    }
+
+    private static ButtonResult Gone() =>
+        new("Bu tapşırıq artıq yoxdur.", "🗑 Bu tapşırıq artıq yoxdur (silinib).");
+
+    private async Task<ButtonResult> DoneAsync(Guid id, CancellationToken ct)
+    {
+        var result = await tasks.CompleteAsync(id, Tz, ct);
+        if (result is null) return Gone();
+
+        var title = $"<b>{BotTexts.Escape(result.Task.Title)}</b>";
+        if (result.WasAlreadyCompleted)
+            return new ButtonResult("Artıq tamamlanıb.", $"✅ Artıq tamamlanıb: {title}");
+
+        var html = $"✅ Tamamlandı: {title}";
+        if (result.NextOccurrence?.DueAt is { } nextDue)
+            html += $"\n🔁 Növbəti: {BotTexts.Due(nextDue, Now, Tz)}";
+        return new ButtonResult("Tamamlandı ✅", html);
+    }
+
+    /// <summary>A ✅ in the /bugun list: complete, then redraw the list with what is left.</summary>
+    private async Task<ButtonResult> DoneFromListAsync(Guid id, CancellationToken ct)
+    {
+        var done = await DoneAsync(id, ct);
+        var (listHtml, keyboard) = BotTexts.TodayList(await TodayAsync(ct), Tz);
+        return done with { Html = $"{done.Html}\n\n{listHtml}", Keyboard = keyboard };
+    }
+
+    private async Task<ButtonResult> TomorrowAsync(Guid id, CancellationToken ct)
+    {
+        var task = await tasks.FindAsync(id, ct);
+        if (task is null) return Gone();
+
+        var title = $"<b>{BotTexts.Escape(task.Title)}</b>";
+        if (task.IsCompleted)
+            return new ButtonResult("Artıq tamamlanıb.", $"✅ Artıq tamamlanıb: {title}");
+
+        var due = BotTexts.TomorrowSameTime(task.DueAt, Now, Tz);
+        await tasks.SetDueAsync(id, due, ct);
+        return new ButtonResult("Sabaha keçdi ⏭️", $"⏭️ Sabaha keçdi: {title} · {BotTexts.Due(due, Now, Tz)}");
+    }
+
+    private async Task<ButtonResult> UndoAsync(Guid id, CancellationToken ct)
+    {
+        var deleted = await tasks.DeleteAsync(id, ct);
+        return deleted is null
+            ? new ButtonResult("Artıq silinib.", "🗑 Bu tapşırıq artıq silinib.")
+            : new ButtonResult("Geri alındı ↩️", $"↩️ Geri alındı: <s>{BotTexts.Escape(deleted.Title)}</s>");
+    }
+
+    /// <summary>"⏭️ Qalanları sabaha keçir" under the evening summary.</summary>
+    private async Task<ButtonResult> MoveRestToTomorrowAsync(CancellationToken ct)
+    {
+        var agenda = await TodayAsync(ct);
+        if (agenda.Tasks.Count == 0)
+            return new ButtonResult("Keçiriləcək iş yoxdur.", "🌙 Keçiriləcək açıq iş qalmayıb 🎉");
+
+        foreach (var t in agenda.Tasks)
+            await tasks.SetDueAsync(t.Id, BotTexts.TomorrowSameTime(t.DueAt, Now, Tz), ct);
+
+        var sb = new StringBuilder($"🌙 <b>{agenda.Tasks.Count} iş</b> sabaha keçirildi:");
+        foreach (var t in agenda.Tasks.Take(BotTexts.MaxListButtons))
+            sb.Append($"\n• {BotTexts.Escape(BotTexts.Short(t.Title, 80))}");
+        if (agenda.Tasks.Count > BotTexts.MaxListButtons)
+            sb.Append($"\n+{agenda.Tasks.Count - BotTexts.MaxListButtons} daha");
+
+        return new ButtonResult("Sabaha keçirildi ⏭️", sb.ToString());
+    }
+
+    // ================================================================ helpers
+
+    private Task<TodayAgenda> TodayAsync(CancellationToken ct) => TodayAgenda.LoadAsync(db, Now, Tz, ct);
+
+    private async Task EditAsync(long chatId, long messageId, string html, InlineKeyboard? keyboard, CancellationToken ct)
+    {
+        try
+        {
+            await telegram.EditMessageTextAsync(chatId, messageId, html, keyboard, ct);
+        }
+        catch (TelegramApiException ex) when (ex.IsMessageNotModified)
+        {
+            // Pressed twice: the message already says this.
+        }
+    }
+
+    /// <summary>Best effort: tell the user something went wrong instead of staying silent.</summary>
+    private async Task TryTellAsync(TgUpdate update, CancellationToken ct)
+    {
+        try
+        {
+            if (update.CallbackQuery is { } callback)
+                await telegram.AnswerCallbackQueryAsync(callback.Id, "Xəta baş verdi, bir az sonra yenə yoxla.", ct);
+            else if (update.Message is { } message)
+                await telegram.SendMessageAsync(message.Chat.Id, "⚠️ Xəta baş verdi, bir az sonra yenə yoxla.", null, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            log.LogWarning(ex, "Could not report the failure to Telegram");
+        }
+    }
+}
