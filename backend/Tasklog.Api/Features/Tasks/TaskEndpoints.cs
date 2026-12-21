@@ -142,32 +142,12 @@ public static class TaskEndpoints
         return task is null ? Results.NotFound() : Results.Ok(task.ToDto());
     }
 
-    private static async Task<IResult> CreateTask(CreateTaskRequest req, AppDbContext db, CancellationToken ct)
+    private static async Task<IResult> CreateTask(CreateTaskRequest req, TaskOperations ops, CancellationToken ct)
     {
-        var validation = Validation.Title(req.Title);
-        if (req.CategoryId is { } catId)
-            validation.Require(await db.Categories.AnyAsync(c => c.Id == catId, ct), "categoryId", "Kateqoriya tapılmadı.");
-        if (!validation.IsValid) return validation.ToResult();
-
-        var task = new TaskItem
-        {
-            Title = req.Title.Trim(),
-            Description = string.IsNullOrWhiteSpace(req.Description) ? null : req.Description.Trim(),
-            Priority = req.Priority ?? Priority.Medium,
-            DueAt = req.DueAt?.ToUniversalTime(),
-            CategoryId = req.CategoryId,
-            Tags = TaskMapping.NormalizeTags(req.Tags),
-            Recurrence = req.Recurrence ?? Recurrence.None,
-            SubTasks = (req.SubTasks ?? Enumerable.Empty<string>())
-                .Where(s => !string.IsNullOrWhiteSpace(s))
-                .Select((s, i) => new SubTask { Title = s.Trim(), Order = i })
-                .ToList()
-        };
-
-        db.Tasks.Add(task);
-        await db.SaveChangesAsync(ct);
-
-        return Results.Created($"/api/tasks/{task.Id}", task.ToDto());
+        var (task, validation) = await ops.CreateAsync(req, ct);
+        return task is null
+            ? validation.ToResult()
+            : Results.Created($"/api/tasks/{task.Id}", task.ToDto());
     }
 
     private static async Task<IResult> UpdateTask(Guid id, UpdateTaskRequest req, AppDbContext db, CancellationToken ct)
@@ -196,67 +176,19 @@ public static class TaskEndpoints
         return Results.Ok(task.ToDto());
     }
 
-    private static async Task<IResult> DeleteTask(Guid id, AppDbContext db, CancellationToken ct)
-    {
-        var task = await db.Tasks.Include(t => t.SubTasks).FirstOrDefaultAsync(t => t.Id == id, ct);
-        if (task is null) return Results.NotFound();
+    private static async Task<IResult> DeleteTask(Guid id, TaskOperations ops, CancellationToken ct) =>
+        await ops.DeleteAsync(id, ct) ? Results.NoContent() : Results.NotFound();
 
-        db.Tasks.Remove(task);
-        await db.SaveChangesAsync(ct);
-        return Results.NoContent();
+    private static async Task<IResult> CompleteTask(Guid id, TaskOperations ops, HttpContext http, CancellationToken ct)
+    {
+        var result = await ops.CompleteAsync(id, TimeZoneResolver.Resolve(http), ct);
+        return result is null
+            ? Results.NotFound()
+            : Results.Ok(new CompleteTaskResponse(result.Task.ToDto(), result.NextOccurrence?.ToDto()));
     }
 
-    private static async Task<IResult> CompleteTask(
-        Guid id, AppDbContext db, TimeProvider clock, HttpContext http, CancellationToken ct)
-    {
-        var task = await db.Tasks.Include(t => t.SubTasks).FirstOrDefaultAsync(t => t.Id == id, ct);
-        if (task is null) return Results.NotFound();
-        if (task.IsCompleted) return Results.Ok(new CompleteTaskResponse(task.ToDto(), null));
-
-        var now = clock.GetUtcNow().UtcDateTime;
-        task.IsCompleted = true;
-        task.CompletedAt = now;
-
-        TaskItem? next = null;
-        if (task.Recurrence != Recurrence.None)
-        {
-            var tz = TimeZoneResolver.Resolve(http);
-            next = new TaskItem
-            {
-                Title = task.Title,
-                Description = task.Description,
-                Priority = task.Priority,
-                CategoryId = task.CategoryId,
-                Tags = [.. task.Tags],
-                Recurrence = task.Recurrence,
-                SeriesId = task.SeriesId,
-                DueAt = RecurrenceCalculator.NextDueUtc(task.DueAt, task.Recurrence, now, tz),
-                SubTasks = task.SubTasks
-                    .OrderBy(s => s.Order)
-                    .Select(s => new SubTask { Title = s.Title, Order = s.Order })
-                    .ToList()
-            };
-            db.Tasks.Add(next);
-        }
-
-        await db.SaveChangesAsync(ct);
-        return Results.Ok(new CompleteTaskResponse(task.ToDto(), next?.ToDto()));
-    }
-
-    private static async Task<IResult> ReopenTask(Guid id, AppDbContext db, CancellationToken ct)
-    {
-        var task = await db.Tasks.Include(t => t.SubTasks).FirstOrDefaultAsync(t => t.Id == id, ct);
-        if (task is null) return Results.NotFound();
-
-        if (task.IsCompleted)
-        {
-            task.IsCompleted = false;
-            task.CompletedAt = null;
-            await db.SaveChangesAsync(ct);
-        }
-
-        return Results.Ok(task.ToDto());
-    }
+    private static async Task<IResult> ReopenTask(Guid id, TaskOperations ops, CancellationToken ct) =>
+        await ops.ReopenAsync(id, ct) is { } task ? Results.Ok(task.ToDto()) : Results.NotFound();
 
     private static async Task<IResult> AddSubTask(Guid id, CreateSubTaskRequest req, AppDbContext db, CancellationToken ct)
     {

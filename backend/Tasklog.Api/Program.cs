@@ -27,6 +27,7 @@ if (!string.IsNullOrWhiteSpace(port))
 // ---------------------------------------------------------------- database
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<ActivityLogInterceptor>();
+builder.Services.AddScoped<TaskOperations>();
 
 builder.Services.AddDbContext<AppDbContext>((sp, options) =>
 {
