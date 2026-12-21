@@ -29,6 +29,9 @@ Bu addımlar bir dəfə edilir. Sonra `main`-ə hər push avtomatik deploy olunu
 **Pulsuz planın şərtləri:**
 - Render 15 dəqiqə istifadə olunmayanda app-i yatırır. Yatandan sonra ilk açılış ~1 dəqiqə çəkir, sonra normal sürətlə işləyir. Data Neon-dadır, ona görə yatmaq heç nəyi itirmir.
 - Neon pulsuz planda 1 GB yer verir. Bu app üçün bu, uzun illər deməkdir.
+- Neon pulsuz planda yalnız son 6 saatı bərpa edə bilir. Əsl backup **Tarixçə və jurnal → "Bütün datanı yüklə"** düyməsidir: hər şey bir JSON faylına yüklənir. Bu faylı public repo-ya və ya GitHub Actions artifact-ına qoyma — public repo-nun artifact-larını GitHub-a daxil olmuş istənilən şəxs yükləyə bilər.
+
+**App-i oyaq saxlamaq (istəyə görə).** UptimeRobot kimi bir xidmətdə `https://<app>.onrender.com/health` üçün hər 5–10 dəqiqədən bir yoxlama qur. Render-in ayda 750 pulsuz saatı bir servisin 24/7 işləməsinə çatır. `/health` database-ə toxunmur, ona görə Neon yatmağa davam edir və onun pulsuz compute saatları xərclənmir. **`/health`-ə database yoxlaması əlavə etmə.**
 
 **Şifrəni dəyişmək:** Render → Environment bölməsində `Auth__Password`-u dəyiş. Bütün cihazlardakı köhnə girişlər avtomatik etibarsız olur.
 
@@ -121,6 +124,7 @@ Sürətli əlavə sətrində bu işarələr tanınır:
 | GET | `/api/activity/summary?from=&to=` · `/api/activity/export` | gün xülasəsi · CSV |
 | GET / PUT | `/api/journal`, `/api/journal/{yyyy-MM-dd}` | gündəlik jurnal |
 | GET | `/api/stats?from=&to=` | statistika |
+| GET | `/api/export` | bütün data bir JSON faylında (backup) |
 
 ## Struktur
 

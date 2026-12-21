@@ -67,7 +67,18 @@ export function TasksPage({ view }: { view: TaskView }) {
     setParams(next, { replace: true });
   };
 
-  const toggle = (t: Task) => (t.isCompleted ? m.reopen.mutate(t.id) : m.complete.mutate(t.id));
+  // The checkbox changes at once (optimistic); if the server refuses, it
+  // flips back and toggleError explains why.
+  const toggle = (t: Task) => {
+    if (t.isCompleted) {
+      m.complete.reset();
+      m.reopen.mutate(t.id);
+    } else {
+      m.reopen.reset();
+      m.complete.mutate(t.id);
+    }
+  };
+  const toggleError = m.complete.error ?? m.reopen.error;
 
   const isOverdue = (t: Task) => !t.isCompleted && !!t.dueAt && new Date(t.dueAt) < now;
 
@@ -159,6 +170,11 @@ export function TasksPage({ view }: { view: TaskView }) {
 
           {main.isLoading ? <p className="muted">Yüklənir…</p> : null}
           {main.error ? <ErrorBox message={main.error.message} /> : null}
+          {toggleError ? (
+            <p className="form-error" role="alert">
+              Dəyişiklik saxlanmadı: {toggleError.message}
+            </p>
+          ) : null}
 
           {view === "today" ? (
             <TodayLists
@@ -196,17 +212,24 @@ function TodayLists({
   rowProps: RowProps;
   loaded: boolean;
 }) {
-  const overdue = tasks.filter(isOverdue);
-  const today = tasks.filter((t) => !isOverdue(t));
-  const total = tasks.length + completed.length;
-  const pct = total === 0 ? 0 : Math.round((completed.length / total) * 100);
+  // A row ticked (or unticked) a moment ago is already changed in the cache,
+  // while the server lists are refreshed only afterwards. Sorting by the
+  // row's own state moves it to the right section straight away.
+  const all = [...tasks, ...completed.filter((c) => !tasks.some((t) => t.id === c.id))];
+  const open = all.filter((t) => !t.isCompleted);
+  const done = all.filter((t) => t.isCompleted);
+
+  const overdue = open.filter(isOverdue);
+  const today = open.filter((t) => !isOverdue(t));
+  const total = all.length;
+  const pct = total === 0 ? 0 : Math.round((done.length / total) * 100);
 
   return (
     <>
       {total > 0 ? (
         <div className="progress-line">
           <span className="muted small nowrap">
-            {completed.length} / {total} tamamlandı
+            {done.length} / {total} tamamlandı
           </span>
           <div className="progress">
             <div style={{ width: `${pct}%` }} />
@@ -219,8 +242,8 @@ function TodayLists({
         <TaskSection title={`Gecikən · ${overdue.length}`} tone="danger" tasks={overdue} rowProps={rowProps} />
       ) : null}
       <TaskSection title={`Bu gün · ${today.length}`} tasks={today} rowProps={rowProps} empty={loaded && total === 0} />
-      {completed.length > 0 ? (
-        <TaskSection title={`Tamamlanan · ${completed.length}`} tasks={completed} rowProps={rowProps} />
+      {done.length > 0 ? (
+        <TaskSection title={`Tamamlanan · ${done.length}`} tasks={done} rowProps={rowProps} />
       ) : null}
     </>
   );

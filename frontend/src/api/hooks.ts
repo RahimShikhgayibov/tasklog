@@ -1,13 +1,21 @@
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  mutationOptions,
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+  type QueryKey,
+} from "@tanstack/react-query";
+import { buildUpdateInput, updateCachedTask, withCompleted, withPatch, withSubTaskDone } from "../lib/taskCache";
 import { api, type TaskQuery } from "./client";
-import type { ActivityAction, CreateTaskInput, SaveJournalInput, UpdateTaskInput } from "./types";
+import type { ActivityAction, CreateTaskInput, SaveJournalInput, Task, UpdateTaskInput } from "./types";
 
-// Query keys. Any task change can affect lists, counts, history and stats,
-// so mutations invalidate all of them — simple and correct for a small app.
 export const keys = {
   auth: ["auth"] as const,
   tasks: ["tasks"] as const,
   taskList: (q: TaskQuery) => ["tasks", "list", q] as const,
+  task: (id: string) => ["tasks", "one", id] as const,
   counts: ["tasks", "counts"] as const,
   categories: ["categories"] as const,
   activity: ["activity"] as const,
@@ -15,16 +23,46 @@ export const keys = {
   stats: ["stats"] as const,
 };
 
-function useInvalidateAll() {
-  const qc = useQueryClient();
-  return () =>
-    Promise.all([
-      qc.invalidateQueries({ queryKey: keys.tasks }),
-      qc.invalidateQueries({ queryKey: keys.categories }),
-      qc.invalidateQueries({ queryKey: keys.activity }),
-      qc.invalidateQueries({ queryKey: keys.journal }),
-      qc.invalidateQueries({ queryKey: keys.stats }),
-    ]);
+// What a change can affect, i.e. what to load again afterwards.
+// A task change never touches the category list or the journal entries, so
+// those are left alone (the category list is always on screen in the sidebar:
+// refreshing it cost one extra request per click).
+const AFTER_TASK_CHANGE: readonly QueryKey[] = [keys.tasks, keys.activity, keys.stats];
+const AFTER_CATEGORY_CHANGE: readonly QueryKey[] = [keys.categories, keys.tasks, keys.activity, keys.stats];
+
+const refresh = (qc: QueryClient, groups: readonly QueryKey[]) =>
+  Promise.all(groups.map((queryKey) => qc.invalidateQueries({ queryKey })));
+
+/**
+ * All task writes share one queue (TanStack Query "scope"): they reach the
+ * server one by one, in the order they were made. On the slow free server a
+ * quick second edit could otherwise arrive before the first one finished.
+ */
+const TASK_WRITE = { mutationKey: ["task-write"], scope: { id: "task-write" } };
+
+/**
+ * Load fresh data only after the last write in the queue. A refresh in the
+ * middle would briefly show the old state of changes still waiting their turn.
+ * (While its onSettled runs, a mutation still counts as running, hence 1.)
+ */
+const isLastTaskWrite = (qc: QueryClient) => qc.isMutating({ mutationKey: TASK_WRITE.mutationKey }) <= 1;
+
+type Snapshot = Array<[QueryKey, unknown]>;
+
+/**
+ * Optimistic update: shows a change in every cached copy of the task at once,
+ * before the server answers. Returns the old data, to put back on an error.
+ */
+async function showNow(qc: QueryClient, id: string, change: (t: Task) => Task): Promise<Snapshot> {
+  // A refetch already on its way would overwrite the change with old data.
+  await qc.cancelQueries({ queryKey: keys.tasks });
+  const snapshot = qc.getQueriesData<unknown>({ queryKey: keys.tasks });
+  qc.setQueriesData<unknown>({ queryKey: keys.tasks }, (old: unknown) => updateCachedTask(old, id, change));
+  return snapshot;
+}
+
+function putBack(qc: QueryClient, snapshot: Snapshot | undefined) {
+  snapshot?.forEach(([queryKey, data]) => qc.setQueryData(queryKey, data));
 }
 
 export const useAuth = () =>
@@ -63,50 +101,99 @@ export const useTaskCounts = (todayEnd: string) =>
 
 export const useTask = (id: string | null) =>
   useQuery({
-    queryKey: ["tasks", "one", id],
+    queryKey: keys.task(id ?? ""),
     queryFn: () => api.tasks.get(id!),
     enabled: !!id,
   });
 
 export const useCategories = () => useQuery({ queryKey: keys.categories, queryFn: api.categories.list });
 
-export function useTaskMutations() {
-  const invalidate = useInvalidateAll();
-  const opts = { onSettled: invalidate };
+/**
+ * The options of every task write. A plain function (not a hook) so the
+ * queue and the optimistic updates can be tested without rendering React.
+ */
+export function taskWriteOptions(qc: QueryClient) {
+  const settle = () => (isLastTaskWrite(qc) ? refresh(qc, AFTER_TASK_CHANGE) : undefined);
+  const undo = (_error: Error, _variables: unknown, snapshot: Snapshot | undefined) => putBack(qc, snapshot);
+  const now = () => new Date().toISOString();
 
   return {
-    create: useMutation({ mutationFn: (input: CreateTaskInput) => api.tasks.create(input), ...opts }),
-    update: useMutation({
-      mutationFn: ({ id, input }: { id: string; input: UpdateTaskInput }) => api.tasks.update(id, input),
-      ...opts,
+    create: mutationOptions({
+      ...TASK_WRITE,
+      mutationFn: (input: CreateTaskInput) => api.tasks.create(input),
+      onSettled: settle,
     }),
-    remove: useMutation({ mutationFn: (id: string) => api.tasks.remove(id), ...opts }),
-    complete: useMutation({ mutationFn: (id: string) => api.tasks.complete(id), ...opts }),
-    reopen: useMutation({ mutationFn: (id: string) => api.tasks.reopen(id), ...opts }),
-    addSubTask: useMutation({
+    update: mutationOptions({
+      ...TASK_WRITE,
+      // The PUT body is built when the request is actually sent (after the
+      // writes queued before it), from the newest copy of the task in the
+      // cache — see buildUpdateInput. `base` is only a fallback.
+      mutationFn: ({ id, patch, base }: { id: string; patch: Partial<UpdateTaskInput>; base: Task }) =>
+        api.tasks.update(id, buildUpdateInput(qc.getQueryData<Task>(keys.task(id)) ?? base, patch)),
+      onMutate: ({ id, patch }) => showNow(qc, id, withPatch(patch)),
+      onError: undo,
+      onSettled: settle,
+    }),
+    remove: mutationOptions({ ...TASK_WRITE, mutationFn: (id: string) => api.tasks.remove(id), onSettled: settle }),
+    complete: mutationOptions({
+      ...TASK_WRITE,
+      mutationFn: (id: string) => api.tasks.complete(id),
+      onMutate: (id) => showNow(qc, id, withCompleted(true, now())),
+      onError: undo,
+      onSettled: settle,
+    }),
+    reopen: mutationOptions({
+      ...TASK_WRITE,
+      mutationFn: (id: string) => api.tasks.reopen(id),
+      onMutate: (id) => showNow(qc, id, withCompleted(false, now())),
+      onError: undo,
+      onSettled: settle,
+    }),
+    addSubTask: mutationOptions({
+      ...TASK_WRITE,
       mutationFn: ({ id, title }: { id: string; title: string }) => api.tasks.addSubTask(id, title),
-      ...opts,
+      onSettled: settle,
     }),
-    updateSubTask: useMutation({
+    updateSubTask: mutationOptions({
+      ...TASK_WRITE,
       mutationFn: ({ id, subId, patch }: { id: string; subId: string; patch: { title?: string; isDone?: boolean } }) =>
         api.tasks.updateSubTask(id, subId, patch),
-      ...opts,
+      onMutate: ({ id, subId, patch }) =>
+        showNow(qc, id, patch.isDone === undefined ? (t) => t : withSubTaskDone(subId, patch.isDone)),
+      onError: undo,
+      onSettled: settle,
     }),
-    removeSubTask: useMutation({
+    removeSubTask: mutationOptions({
+      ...TASK_WRITE,
       mutationFn: ({ id, subId }: { id: string; subId: string }) => api.tasks.removeSubTask(id, subId),
-      ...opts,
+      onSettled: settle,
     }),
   };
 }
 
+export function useTaskMutations() {
+  const o = taskWriteOptions(useQueryClient());
+  return {
+    create: useMutation(o.create),
+    update: useMutation(o.update),
+    remove: useMutation(o.remove),
+    complete: useMutation(o.complete),
+    reopen: useMutation(o.reopen),
+    addSubTask: useMutation(o.addSubTask),
+    updateSubTask: useMutation(o.updateSubTask),
+    removeSubTask: useMutation(o.removeSubTask),
+  };
+}
+
 export function useCategoryMutations() {
-  const invalidate = useInvalidateAll();
+  const qc = useQueryClient();
+  const settle = () => refresh(qc, AFTER_CATEGORY_CHANGE);
   return {
     create: useMutation({
       mutationFn: (input: { name: string; color: string }) => api.categories.create(input),
-      onSettled: invalidate,
+      onSettled: settle,
     }),
-    remove: useMutation({ mutationFn: (id: string) => api.categories.remove(id), onSettled: invalidate }),
+    remove: useMutation({ mutationFn: (id: string) => api.categories.remove(id), onSettled: settle }),
   };
 }
 

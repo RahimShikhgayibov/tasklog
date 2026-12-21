@@ -35,9 +35,15 @@ export function LogPage() {
           <p className="eyebrow">Hər dəyişiklik avtomatik qeyd olunur</p>
           <h1 className="page-title">Tarixçə və jurnal</h1>
         </div>
-        <a className="btn btn-outline" href={api.activity.exportUrl(subDays(new Date(), 30).toISOString())} download>
-          <DownloadIcon size={16} /> CSV export (30 gün)
-        </a>
+        <div className="row gap-8 wrap">
+          <a className="btn btn-outline" href={api.activity.exportUrl(subDays(new Date(), 30).toISOString())} download>
+            <DownloadIcon size={16} /> CSV export (30 gün)
+          </a>
+          {/* Neon's free plan can restore only the last 6 hours, so this file is the real backup. */}
+          <a className="btn btn-outline" href={api.backupUrl} download title="Tapşırıqlar, kateqoriyalar, jurnal və tarixçə — bir JSON faylında">
+            <DownloadIcon size={16} /> Bütün datanı yüklə
+          </a>
+        </div>
       </header>
 
       <div className="split">
