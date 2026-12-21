@@ -33,7 +33,10 @@ public enum UnplannedReason
     NoTimeBeforeDeadline,
 
     /// <summary>No free window left.</summary>
-    NoFreeTime
+    NoFreeTime,
+
+    /// <summary>Not from the planner: the user deleted the block's event in Google Calendar.</summary>
+    RemovedInCalendar
 }
 
 public sealed record UnplannedTask(Guid TaskId, UnplannedReason Reason);

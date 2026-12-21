@@ -182,8 +182,8 @@ public static class TaskEndpoints
         return Results.Ok(task.ToDto());
     }
 
-    private static async Task<IResult> DeleteTask(Guid id, TaskOperations ops, CancellationToken ct) =>
-        await ops.DeleteAsync(id, ct) is not null ? Results.NoContent() : Results.NotFound();
+    private static async Task<IResult> DeleteTask(Guid id, TaskOperations ops, HttpContext http, CancellationToken ct) =>
+        await ops.DeleteAsync(id, TimeZoneResolver.Resolve(http), ct) is not null ? Results.NoContent() : Results.NotFound();
 
     private static async Task<IResult> CompleteTask(Guid id, TaskOperations ops, HttpContext http, CancellationToken ct)
     {

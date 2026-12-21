@@ -8,6 +8,7 @@ using Microsoft.Net.Http.Headers;
 using Tasklog.Api.Data;
 using Tasklog.Api.Features.Activity;
 using Tasklog.Api.Features.Auth;
+using Tasklog.Api.Features.Calendar;
 using Tasklog.Api.Features.Categories;
 using Tasklog.Api.Features.Export;
 using Tasklog.Api.Features.Journal;
@@ -30,9 +31,9 @@ if (!string.IsNullOrWhiteSpace(port))
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<ActivityLogInterceptor>();
 builder.Services.AddScoped<TaskOperations>();
-// Day planner: numbers from the optional "Planner" section (read on first use), no calendar yet.
+// Day planner: numbers from the optional "Planner" section (read on first use).
+// Its busy time (IBusySource) comes from Google Calendar when configured: see AddGoogleCalendar.
 builder.Services.AddSingleton(sp => PlannerOptions.FromConfiguration(sp.GetRequiredService<IConfiguration>()));
-builder.Services.AddSingleton<IBusySource, NoBusySource>();
 builder.Services.AddScoped<DayPlanService>();
 
 builder.Services.AddDbContext<AppDbContext>((sp, options) =>
@@ -116,6 +117,10 @@ builder.Services.ConfigureHttpJsonOptions(o =>
 // Off unless Telegram__BotToken is set (see README → Telegram botu).
 builder.Services.AddTelegramBot();
 
+// ---------------------------------------------------------------- Google Calendar
+// Off unless Google__ClientId is set (see README → Google Calendar).
+builder.Services.AddGoogleCalendar();
+
 builder.Services.AddProblemDetails();
 builder.Services.AddOpenApi();
 
@@ -180,6 +185,7 @@ api.MapJournalEndpoints();
 api.MapStatsEndpoints();
 api.MapExportEndpoints();
 api.MapTelegramEndpoints(); // anonymous; checks Telegram's secret header instead
+api.MapCalendarEndpoints(); // 404 unless Google__ClientId is set
 
 // Public, and must never touch the database: an uptime pinger calls it every
 // few minutes to keep the free instance awake, and the free Neon database

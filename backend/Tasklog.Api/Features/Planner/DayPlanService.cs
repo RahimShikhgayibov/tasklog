@@ -2,16 +2,21 @@ using Microsoft.EntityFrameworkCore;
 using Tasklog.Api.Common;
 using Tasklog.Api.Data;
 using Tasklog.Api.Domain;
+using Tasklog.Api.Features.Calendar;
 
 namespace Tasklog.Api.Features.Planner;
 
 /// <summary>A block with its task, for showing.</summary>
 public sealed record PlanEntry(TaskItem Task, DateTime StartUtc, DateTime EndUtc);
 
+/// <param name="Meetings">The day's meetings from the calendar, for showing beside the blocks.</param>
+/// <param name="CalendarFailed">A calendar is connected but could not be read: the meetings are missing.</param>
 public sealed record DayPlanView(
     DateOnly Day,
     IReadOnlyList<PlanEntry> Blocks,
-    IReadOnlyList<(TaskItem Task, UnplannedReason Reason)> Unplanned);
+    IReadOnlyList<(TaskItem Task, UnplannedReason Reason)> Unplanned,
+    IReadOnlyList<BusyEvent>? Meetings = null,
+    bool CalendarFailed = false);
 
 /// <summary>
 /// Runs <see cref="DayPlanner"/> on the database: loads the open tasks,
@@ -21,7 +26,7 @@ public sealed record DayPlanView(
 /// A change to one task's kind, estimate or deadline places only that task
 /// (<see cref="PlaceAsync"/>).
 /// </summary>
-public sealed class DayPlanService(AppDbContext db, IBusySource busy, PlannerOptions options)
+public sealed class DayPlanService(AppDbContext db, IBusySource busy, PlannerOptions options, CalendarSync calendar)
 {
     public async Task<DayPlanView> PlanDayAsync(DateTime nowUtc, TimeZoneInfo tz, CancellationToken ct)
     {
@@ -33,12 +38,12 @@ public sealed class DayPlanService(AppDbContext db, IBusySource busy, PlannerOpt
             .Where(t => !t.IsCompleted && ((t.DueAt != null && t.DueAt < endOfDay) || t.PlannedStart != null))
             .ToListAsync(ct);
 
-        var busyTimes = await busy.GetBusyAsync(day, tz, ct);
+        var busyDay = await busy.GetDayAsync(day, tz, ct);
 
         var plan = DayPlanner.Plan(new PlanInput(
             day, nowUtc, tz,
             tasks.Select(ToPlanTask).ToList(),
-            busyTimes,
+            busyDay.Intervals,
             options));
 
         var blocks = plan.Blocks.ToDictionary(b => b.TaskId);
@@ -57,12 +62,18 @@ public sealed class DayPlanService(AppDbContext db, IBusySource busy, PlannerOpt
         }
 
         await db.SaveChangesAsync(ct); // bookkeeping only: no history entries, UpdatedAt untouched
+        // After the save; best effort, never throws. Blocks whose event the user deleted in Google are gone now.
+        var removed = await calendar.SyncTodayAsync(nowUtc, tz, ct);
 
         var byId = tasks.ToDictionary(t => t.Id);
         return new DayPlanView(
             day,
-            plan.Blocks.Select(b => new PlanEntry(byId[b.TaskId], b.StartUtc, b.EndUtc)).ToList(),
-            plan.Unplanned.Select(u => (byId[u.TaskId], u.Reason)).ToList());
+            plan.Blocks.Where(b => !removed.Contains(b.TaskId)).Select(b => new PlanEntry(byId[b.TaskId], b.StartUtc, b.EndUtc)).ToList(),
+            plan.Unplanned.Select(u => (byId[u.TaskId], u.Reason))
+                .Concat(plan.Blocks.Where(b => removed.Contains(b.TaskId)).Select(b => (byId[b.TaskId], UnplannedReason.RemovedInCalendar)))
+                .ToList(),
+            busyDay.Events,
+            busyDay.Failed);
     }
 
     /// <summary>
@@ -81,12 +92,12 @@ public sealed class DayPlanService(AppDbContext db, IBusySource busy, PlannerOpt
             .Where(t => !t.IsCompleted && t.Id != task.Id && t.PlannedStart >= startOfDay && t.PlannedStart < endOfDay)
             .ToListAsync(ct);
 
-        var busyTimes = await busy.GetBusyAsync(day, tz, ct);
+        var busyDay = await busy.GetDayAsync(day, tz, ct);
 
         var plan = DayPlanner.Plan(new PlanInput(
             day, nowUtc, tz,
             [.. others.Select(ToPlanTask), ToPlanTask(task)],
-            busyTimes,
+            busyDay.Intervals,
             options,
             OnlyTaskId: task.Id));
 

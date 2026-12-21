@@ -21,7 +21,7 @@ namespace Tasklog.Api.Tests;
 /// would react to the shared fake clock; <see cref="BotSchedulerTests"/>
 /// drives its own instance instead.
 /// </summary>
-public sealed class BotApp : IAsyncLifetime
+public class BotApp : IAsyncLifetime
 {
     public const long UserId = 5_550_001;
     public const long ChatId = 5_550_001; // a private chat's id is the user's id
@@ -42,6 +42,12 @@ public sealed class BotApp : IAsyncLifetime
 
     public static TimeZoneInfo Tz { get; } = TimeZoneInfo.FindSystemTimeZoneById(TasklogApp.TimeZone);
 
+    /// <summary>Extra settings for a subclass (e.g. Google Calendar).</summary>
+    protected virtual IEnumerable<KeyValuePair<string, string?>> ExtraConfiguration => [];
+
+    /// <summary>Extra service overrides for a subclass.</summary>
+    protected virtual void ConfigureExtraServices(IServiceCollection services) { }
+
     public Task InitializeAsync()
     {
         Factory = Base.WithWebHostBuilder(b =>
@@ -53,7 +59,7 @@ public sealed class BotApp : IAsyncLifetime
                 ["Telegram:WebhookSecret"] = Secret,
                 ["Telegram:PublicUrl"] = "https://tasklog.test",
                 ["Telegram:TimeZone"] = TasklogApp.TimeZone
-            }));
+            }.Concat(ExtraConfiguration)));
 
             b.ConfigureTestServices(s =>
             {
@@ -64,6 +70,8 @@ public sealed class BotApp : IAsyncLifetime
                 foreach (var d in s.Where(d => d.ServiceType == typeof(IHostedService) &&
                                                d.ImplementationType == typeof(BotScheduler)).ToList())
                     s.Remove(d);
+
+                ConfigureExtraServices(s);
             });
         });
 
