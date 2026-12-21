@@ -117,14 +117,65 @@ public sealed class BotSchedulerTests(BotApp bot) : IClassFixture<BotApp>
         var summary = Assert.Single(bot.Telegram.Sent);
         Assert.Contains("<b>1 iş</b> tamamlandı", summary.Text);
         Assert.Contains("Açıq qalan: <b>", summary.Text);
-        Assert.Equal(["r:today"], summary.Keyboard.Data());
+        var button = Assert.Single(summary.Keyboard.Data());
+        Assert.Equal($"r:{bot.TodayLocal:yyyy-MM-dd}", button);
         Assert.Equal(bot.TodayLocal, (await StateAsync()).LastEveningSummaryOn);
 
         // Nothing moves by itself; the button does it.
         Assert.Equal(BotApp.Local(bot.TodayLocal, 18), (await api.GetAsync<TaskDto>($"/api/tasks/{open.Id}")).DueAt);
-        await bot.PressAsync("r:today");
+        await bot.PressAsync(button);
         Assert.Equal(BotApp.Local(bot.TodayLocal.AddDays(1), 18), (await api.GetAsync<TaskDto>($"/api/tasks/{open.Id}")).DueAt);
         Assert.Contains("sabaha keçirildi", Assert.Single(bot.Telegram.Edits).Text);
+    }
+
+    [Fact]
+    public async Task Pressed_after_midnight_the_button_moves_its_own_days_leftovers_to_today()
+    {
+        bot.MoveToNextDayAt(10, 0);
+        var day = bot.TodayLocal; // the summary's day D
+        var api = await bot.ApiAsync();
+        var evening = await api.PostAsync<TaskDto>("/api/tasks", new { title = "D axşamı", dueAt = BotApp.Local(day, 18) });
+        var overdue = await api.PostAsync<TaskDto>("/api/tasks", new { title = "D-2 səhəri", dueAt = BotApp.Local(day.AddDays(-2), 10) });
+        var untimed = await api.PostAsync<TaskDto>("/api/tasks", new { title = "D saatsız", dueAt = BotApp.Local(day, 23, 59) });
+        var nextDay = await api.PostAsync<TaskDto>("/api/tasks", new { title = "D+1 işi", dueAt = BotApp.Local(day.AddDays(1), 9) });
+
+        bot.MoveToNextDayAt(0, 30); // D+1, 00:30
+        bot.Telegram.Clear();
+        await bot.PressAsync($"r:{day:yyyy-MM-dd}");
+
+        Task<DateTime?> Due(TaskDto t) => api.GetAsync<TaskDto>($"/api/tasks/{t.Id}").ContinueWith(r => r.Result.DueAt);
+        Assert.Equal(BotApp.Local(day.AddDays(1), 18), await Due(evening));     // D+1, not D+2
+        Assert.Equal(BotApp.Local(day.AddDays(1), 10), await Due(overdue));     // same clock time
+        Assert.Equal(BotApp.Local(day.AddDays(1), 23, 59), await Due(untimed));
+        Assert.Equal(BotApp.Local(day.AddDays(1), 9), await Due(nextDay));      // not D's: untouched
+
+        Assert.Contains("bu günə keçirildi", Assert.Single(bot.Telegram.Edits).Text);
+    }
+
+    [Fact]
+    public async Task The_old_r_today_button_means_the_day_it_is_pressed()
+    {
+        bot.MoveToNextDayAt(21, 30);
+        var api = await bot.ApiAsync();
+        var open = await api.PostAsync<TaskDto>("/api/tasks", new { title = "Köhnə düymə", dueAt = BotApp.Local(bot.TodayLocal, 20) });
+        bot.Telegram.Clear();
+
+        await bot.PressAsync("r:today");
+
+        Assert.Equal(BotApp.Local(bot.TodayLocal.AddDays(1), 20), (await api.GetAsync<TaskDto>($"/api/tasks/{open.Id}")).DueAt);
+        Assert.Contains("sabaha keçirildi", Assert.Single(bot.Telegram.Edits).Text);
+    }
+
+    [Fact]
+    public async Task A_broken_day_in_the_button_changes_nothing()
+    {
+        bot.MoveToNextDayAt(22, 0);
+        bot.Telegram.Clear();
+
+        await bot.PressAsync("r:2026-13-45");
+
+        Assert.Equal("Bu düymə artıq işləmir.", Assert.Single(bot.Telegram.Answers).Text);
+        Assert.Empty(bot.Telegram.Edits);
     }
 
     [Fact]

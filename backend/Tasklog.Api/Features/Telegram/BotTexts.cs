@@ -16,9 +16,11 @@ public sealed record TodayAgenda(IReadOnlyList<TaskItem> Tasks, int OverdueCount
 {
     public bool IsOverdue(TaskItem t) => t.DueAt < NowUtc;
 
-    public static async Task<TodayAgenda> LoadAsync(AppDbContext db, DateTime nowUtc, TimeZoneInfo tz, CancellationToken ct)
+    /// <param name="day">Whose end to count to; default the user's today.</param>
+    public static async Task<TodayAgenda> LoadAsync(
+        AppDbContext db, DateTime nowUtc, TimeZoneInfo tz, CancellationToken ct, DateOnly? day = null)
     {
-        var endOfToday = BotTexts.StartOfDayUtc(BotTexts.LocalDate(nowUtc, tz).AddDays(1), tz);
+        var endOfToday = BotTexts.StartOfDayUtc((day ?? BotTexts.LocalDate(nowUtc, tz)).AddDays(1), tz);
 
         var tasks = await db.Tasks.AsNoTracking()
             .Where(t => !t.IsCompleted && t.DueAt != null && t.DueAt < endOfToday)
@@ -126,7 +128,11 @@ public static class BotTexts
     public static InlineButton DoneButton(Guid id) => new("✅ Bitdi", $"d:{id}");
     public static InlineButton TomorrowButton(Guid id) => new("⏭️ Sabah", $"t:{id}");
     public static InlineButton UndoButton(Guid id) => new("↩️ Geri al", $"u:{id}");
-    public static InlineButton MoveRestButton() => new("⏭️ Qalanları sabaha keçir", "r:today");
+    /// <summary>Carries the summary's own day, so a press after midnight still moves that day's tasks.</summary>
+    public static InlineButton MoveRestButton(DateOnly day) =>
+        new("⏭️ Qalanları sabaha keçir", $"r:{day.ToString(DayFormat, CultureInfo.InvariantCulture)}");
+
+    public const string DayFormat = "yyyy-MM-dd";
 
     /// <summary>A ✅ button in the /bugun list: completes the task and redraws the list.</summary>
     public static InlineButton ListDoneButton(TaskItem t) => new($"✅ {Short(t.Title, 28)}", $"dl:{t.Id}");
@@ -192,18 +198,31 @@ public static class BotTexts
         return sb.ToString();
     }
 
-    public static (string Html, InlineKeyboard? Keyboard) EveningSummary(int completedToday, int stillOpen) =>
+    public static (string Html, InlineKeyboard? Keyboard) EveningSummary(DateOnly day, int completedToday, int stillOpen) =>
         ($"🌙 Bu gün <b>{completedToday} iş</b> tamamlandı. Açıq qalan: <b>{stillOpen}</b>",
-         stillOpen > 0 ? InlineKeyboard.Row(MoveRestButton()) : null);
+         stillOpen > 0 ? InlineKeyboard.Row(MoveRestButton(day)) : null);
+
+    /// <summary>"sabaha", "bu günə", "dünənə" or "24.12 tarixinə" — where tasks were moved to.</summary>
+    public static string MovedTo(DateOnly target, DateTime nowUtc, TimeZoneInfo tz) =>
+        (target.DayNumber - LocalDate(nowUtc, tz).DayNumber) switch
+        {
+            0 => "bu günə",
+            1 => "sabaha",
+            -1 => "dünənə",
+            _ => $"{target.ToString("dd.MM", CultureInfo.InvariantCulture)} tarixinə"
+        };
 
     /// <summary>
     /// "⏭️ Sabah": tomorrow (in the user's day) at the same clock time; a task
     /// with no time (or no deadline) moves to tomorrow 23:59.
     /// </summary>
-    public static DateTime TomorrowSameTime(DateTime? dueUtc, DateTime nowUtc, TimeZoneInfo tz)
+    public static DateTime TomorrowSameTime(DateTime? dueUtc, DateTime nowUtc, TimeZoneInfo tz) =>
+        SameTimeOn(LocalDate(nowUtc, tz).AddDays(1), dueUtc, tz);
+
+    /// <summary><paramref name="day"/> at the deadline's clock time; 23:59 when there is none.</summary>
+    public static DateTime SameTimeOn(DateOnly day, DateTime? dueUtc, TimeZoneInfo tz)
     {
-        var tomorrow = LocalDate(nowUtc, tz).AddDays(1);
         var time = dueUtc is { } due ? TimeOnly.FromDateTime(ToLocal(due, tz)) : EndOfDay;
-        return LocalToUtc(tomorrow, time, tz);
+        return LocalToUtc(day, time, tz);
     }
 }

@@ -116,7 +116,7 @@ public sealed class BotScheduler(
             {
                 var startOfToday = BotTexts.StartOfDayUtc(today, Tz);
                 var completedToday = await db.Tasks.CountAsync(t => t.IsCompleted && t.CompletedAt >= startOfToday, ct);
-                var (html, keyboard) = BotTexts.EveningSummary(completedToday, agenda.Tasks.Count);
+                var (html, keyboard) = BotTexts.EveningSummary(today, completedToday, agenda.Tasks.Count);
                 await telegram.SendMessageAsync(chatId, html, keyboard, ct);
                 state.LastEveningSummaryOn = today;
             }

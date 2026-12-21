@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using Microsoft.EntityFrameworkCore;
 using Tasklog.Api.Data;
@@ -192,7 +193,10 @@ public sealed class TelegramBot(
         var colon = data.IndexOf(':');
         var (kind, arg) = colon < 0 ? (data, "") : (data[..colon], data[(colon + 1)..]);
 
-        if (kind == "r" && arg == "today") return MoveRestToTomorrowAsync(ct);
+        // "r:2026-12-21" (the summary's day); "r:today" from older messages = the day it is pressed.
+        if (kind == "r" && arg == "today") return MoveRestToNextDayAsync(BotTexts.LocalDate(Now, Tz), ct);
+        if (kind == "r" && DateOnly.TryParseExact(arg, BotTexts.DayFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out var day))
+            return MoveRestToNextDayAsync(day, ct);
         if (!Guid.TryParse(arg, out var id)) return Task.FromResult(new ButtonResult("Bu düymə artıq işləmir.", null));
 
         return kind switch
@@ -253,23 +257,29 @@ public sealed class TelegramBot(
             : new ButtonResult("Geri alındı ↩️", $"↩️ Geri alındı: <s>{BotTexts.Escape(deleted.Title)}</s>");
     }
 
-    /// <summary>"⏭️ Qalanları sabaha keçir" under the evening summary.</summary>
-    private async Task<ButtonResult> MoveRestToTomorrowAsync(CancellationToken ct)
+    /// <summary>
+    /// "⏭️ Qalanları sabaha keçir" under the evening summary of <paramref name="day"/>:
+    /// the open tasks due by the end of that day (overdue ones included) move to
+    /// the day after it, at the same clock time. Pressed at 00:30, yesterday's
+    /// leftovers move to today, not to tomorrow.
+    /// </summary>
+    private async Task<ButtonResult> MoveRestToNextDayAsync(DateOnly day, CancellationToken ct)
     {
-        var agenda = await TodayAsync(ct);
+        var agenda = await TodayAgenda.LoadAsync(db, Now, Tz, ct, day);
         if (agenda.Tasks.Count == 0)
             return new ButtonResult("Keçiriləcək iş yoxdur.", "🌙 Keçiriləcək açıq iş qalmayıb 🎉");
 
+        var target = day.AddDays(1);
         foreach (var t in agenda.Tasks)
-            await tasks.SetDueAsync(t.Id, BotTexts.TomorrowSameTime(t.DueAt, Now, Tz), ct);
+            await tasks.SetDueAsync(t.Id, BotTexts.SameTimeOn(target, t.DueAt, Tz), ct);
 
-        var sb = new StringBuilder($"🌙 <b>{agenda.Tasks.Count} iş</b> sabaha keçirildi:");
+        var sb = new StringBuilder($"🌙 <b>{agenda.Tasks.Count} iş</b> {BotTexts.MovedTo(target, Now, Tz)} keçirildi:");
         foreach (var t in agenda.Tasks.Take(BotTexts.MaxListButtons))
             sb.Append($"\n• {BotTexts.Escape(BotTexts.Short(t.Title, 80))}");
         if (agenda.Tasks.Count > BotTexts.MaxListButtons)
             sb.Append($"\n+{agenda.Tasks.Count - BotTexts.MaxListButtons} daha");
 
-        return new ButtonResult("Sabaha keçirildi ⏭️", sb.ToString());
+        return new ButtonResult("Keçirildi ⏭️", sb.ToString());
     }
 
     // ================================================================ helpers
