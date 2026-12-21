@@ -149,35 +149,10 @@ public static class CalendarEndpoints
             """, "text/html; charset=utf-8");
     }
 
-    private static async Task<IResult> DisconnectAsync(
-        AppDbContext db, CalendarAccess access, TodayBlocks todayBlocks, IGoogleCalendarClient google, ILogger<CalendarAccess> log,
-        CancellationToken ct)
+    /// <summary>Today's and later Tasklog events leave the calendar, then the connection goes (<see cref="CalendarDisconnect"/>).</summary>
+    private static async Task<IResult> DisconnectAsync(CalendarDisconnect disconnect, TimeProvider clock, HttpContext http, CancellationToken ct)
     {
-        var row = await db.CalendarConnections.SingleAsync(c => c.Id == CalendarConnection.SingletonId, ct);
-        var protectedToken = row.ProtectedRefreshToken;
-
-        row.ProtectedRefreshToken = null;
-        row.ConnectedAt = null;
-        row.LastError = null;
-        row.LastErrorNotifiedAt = null;
-        await db.SaveChangesAsync(ct);
-        access.Disconnected();
-        todayBlocks.Forget();
-        log.LogInformation("Google Calendar disconnected");
-
-        // Best effort: the token is gone here either way.
-        if (protectedToken is not null)
-        {
-            try
-            {
-                await google.RevokeAsync(access.Unprotect(protectedToken), ct);
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                log.LogWarning("Google Calendar: revoke failed: {Error}", CalendarAccess.Describe(ex));
-            }
-        }
-
+        await disconnect.RunAsync(clock.GetUtcNow().UtcDateTime, Common.TimeZoneResolver.Resolve(http), ct);
         return Results.NoContent();
     }
 

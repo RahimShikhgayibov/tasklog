@@ -23,6 +23,7 @@ public sealed class TelegramBot(
     TelegramSettings settings,
     GoogleCalendarSettings calendarSettings,
     CalendarAccess calendar,
+    CalendarDisconnect calendarDisconnect,
     TimeProvider clock,
     ILogger<TelegramBot> log)
 {
@@ -137,10 +138,8 @@ public sealed class TelegramBot(
 
             case "/calendar":
                 // No Google call: the status of the last read (the database only once after a restart).
-                var connected = calendarSettings.IsEnabled && await calendar.IsConnectedAsync(ct);
-                await telegram.SendMessageAsync(chatId, BotTexts.CalendarStatus(
-                    calendarSettings.IsEnabled, connected, calendar.LastSyncAt, calendar.LastError,
-                    calendarSettings.ConnectUrl, Now, Tz), null, ct);
+                var (calendarHtml, calendarKeyboard) = await CalendarStatusAsync(ct);
+                await telegram.SendMessageAsync(chatId, calendarHtml, calendarKeyboard, ct);
                 break;
 
             default:
@@ -220,6 +219,7 @@ public sealed class TelegramBot(
         if (kind == "r" && arg == "today") return MoveRestToNextDayAsync(BotTexts.LocalDate(Now, Tz), ct);
         if (kind == "r" && DateOnly.TryParseExact(arg, BotTexts.DayFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out var day))
             return MoveRestToNextDayAsync(day, ct);
+        if (kind == "cal") return CalendarButtonAsync(data, ct);
         if (!Guid.TryParse(arg, out var id)) return Task.FromResult(new ButtonResult("Bu düymə artıq işləmir.", null));
 
         return kind switch
@@ -231,6 +231,39 @@ public sealed class TelegramBot(
             "k" => ToggleKindAsync(id, ct),
             _ => Task.FromResult(new ButtonResult("Bu düymə artıq işləmir.", null))
         };
+    }
+
+    private async Task<(string Html, InlineKeyboard? Keyboard)> CalendarStatusAsync(CancellationToken ct)
+    {
+        var connected = calendarSettings.IsEnabled && await calendar.IsConnectedAsync(ct);
+        return (BotTexts.CalendarStatus(calendarSettings.IsEnabled, connected, calendar.LastSyncAt, calendar.LastError,
+                calendarSettings.ConnectUrl, Now, Tz),
+            BotTexts.CalendarKeyboard(connected));
+    }
+
+    /// <summary>"Bağlantını kəs" under /calendar: asks first; only "Bəli" disconnects.</summary>
+    private async Task<ButtonResult> CalendarButtonAsync(string data, CancellationToken ct)
+    {
+        var connected = calendarSettings.IsEnabled && await calendar.IsConnectedAsync(ct);
+        switch (data)
+        {
+            case BotTexts.CalendarOffButtonData when connected:
+                var (question, buttons) = BotTexts.CalendarOffQuestion();
+                return new ButtonResult("", question, buttons);
+
+            case BotTexts.CalendarOffYesData when connected:
+                var result = await calendarDisconnect.RunAsync(Now, Tz, ct);
+                return new ButtonResult("Bağlantı kəsildi",
+                    BotTexts.CalendarDisconnected(result.RemovedEvents, result.EventsFailed, calendarSettings.ConnectUrl));
+
+            case BotTexts.CalendarKeepData:
+                var (html, keyboard) = await CalendarStatusAsync(ct);
+                return new ButtonResult("Heç nə dəyişmədi", html, keyboard);
+
+            default: // pressed on an old message: say how things are now
+                var (nowHtml, nowKeyboard) = await CalendarStatusAsync(ct);
+                return new ButtonResult("Google Calendar artıq qoşulu deyil", nowHtml, nowKeyboard);
+        }
     }
 
     private static ButtonResult Gone() =>

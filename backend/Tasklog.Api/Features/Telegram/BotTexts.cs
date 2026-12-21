@@ -306,6 +306,26 @@ public static class BotTexts
         return sb.ToString();
     }
 
+    public const string CalendarOffButtonData = "cal:off";
+    public const string CalendarOffYesData = "cal:off!";
+    public const string CalendarKeepData = "cal:keep";
+
+    /// <summary>Under /calendar, only when connected.</summary>
+    public static InlineKeyboard? CalendarKeyboard(bool connected) =>
+        connected ? InlineKeyboard.Row(new InlineButton("🔌 Bağlantını kəs", CalendarOffButtonData)) : null;
+
+    public static (string Html, InlineKeyboard Keyboard) CalendarOffQuestion() =>
+        ("🔌 Google Calendar bağlantısı kəsilsin?\n" +
+         "Bu günün və gələcəyin Tasklog blokları təqvimdən silinəcək. Keçmiş günlərin hadisələri qalır.",
+         InlineKeyboard.Row(new InlineButton("Bəli", CalendarOffYesData), new InlineButton("Xeyr", CalendarKeepData)));
+
+    public static string CalendarDisconnected(int removedEvents, bool eventsFailed, string connectUrl) =>
+        "🔌 Google Calendar bağlantısı kəsildi." +
+        (eventsFailed
+            ? "\n⚠️ Təqvimdəki bloklar silinə bilmədi (Google xətası). İstəsən, əllə sil."
+            : removedEvents > 0 ? $"\nTəqvimdən {removedEvents} blok silindi." : "") +
+        $"\n\nYenidən qoşmaq: {connectUrl}";
+
     public static (string Html, InlineKeyboard? Keyboard) EveningSummary(DateOnly day, int completedToday, int stillOpen) =>
         ($"🌙 Bu gün <b>{completedToday} iş</b> tamamlandı. Açıq qalan: <b>{stillOpen}</b>",
          stillOpen > 0 ? InlineKeyboard.Row(MoveRestButton(day)) : null);

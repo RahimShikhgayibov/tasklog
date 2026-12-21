@@ -18,6 +18,7 @@ public static class CalendarSetup
         services.AddSingleton<CalendarOAuthState>();
         services.AddScoped<GoogleCalendarReader>();
         services.AddScoped<CalendarSync>();
+        services.AddScoped<CalendarDisconnect>();
         services.AddSingleton<TodayBlocks>();
         services.AddHostedService<CalendarConflictWatcher>(); // also logs configuration problems at startup
 
