@@ -18,7 +18,7 @@ namespace Tasklog.Api.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.15")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -84,6 +84,35 @@ namespace Tasklog.Api.Migrations
                     b.HasIndex("Timestamp");
 
                     b.ToTable("ActivityEntries");
+                });
+
+            modelBuilder.Entity("Tasklog.Api.Domain.BotState", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("integer");
+
+                    b.Property<DateOnly?>("LastEveningSummaryOn")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly?>("LastMorningBriefOn")
+                        .HasColumnType("date");
+
+                    b.Property<long>("LastUpdateId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long?>("LinkedChatId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("BotStates");
+
+                    b.HasData(
+                        new
+                        {
+                            Id = 1,
+                            LastUpdateId = 0L
+                        });
                 });
 
             modelBuilder.Entity("Tasklog.Api.Domain.Category", b =>

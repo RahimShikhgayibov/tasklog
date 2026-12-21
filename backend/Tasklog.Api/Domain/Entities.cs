@@ -108,3 +108,29 @@ public class JournalEntry : IHasTimestamps
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
 }
+
+/// <summary>
+/// The Telegram bot's memory. Exactly one row (Id = 1, created by the migration).
+/// </summary>
+public class BotState
+{
+    public const int SingletonId = 1;
+
+    public int Id { get; set; } = SingletonId;
+
+    /// <summary>The chat the bot writes to on its own (morning brief, evening summary). Set by /start.</summary>
+    public long? LinkedChatId { get; set; }
+
+    /// <summary>
+    /// The newest Telegram update already handled. Telegram resends an update
+    /// it got no answer for (e.g. while the free instance wakes up); update ids
+    /// only grow, so anything at or below this number is a repeat.
+    /// </summary>
+    public long LastUpdateId { get; set; }
+
+    /// <summary>The user's local day the morning brief was last sent on.</summary>
+    public DateOnly? LastMorningBriefOn { get; set; }
+
+    /// <summary>The user's local day the evening summary was last sent on.</summary>
+    public DateOnly? LastEveningSummaryOn { get; set; }
+}

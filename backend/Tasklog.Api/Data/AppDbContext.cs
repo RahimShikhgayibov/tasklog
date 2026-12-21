@@ -18,6 +18,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<Category> Categories => Set<Category>();
     public DbSet<ActivityEntry> ActivityEntries => Set<ActivityEntry>();
     public DbSet<JournalEntry> JournalEntries => Set<JournalEntry>();
+    public DbSet<BotState> BotStates => Set<BotState>();
 
     /// <summary>
     /// ASP.NET Core's cookie-encryption keys. Kept in the database so a login
@@ -79,6 +80,13 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
         modelBuilder.Entity<JournalEntry>(e =>
         {
             e.HasIndex(j => j.Date).IsUnique();
+        });
+
+        // One row, always there: the bot only ever reads and updates it.
+        modelBuilder.Entity<BotState>(e =>
+        {
+            e.Property(b => b.Id).ValueGeneratedNever();
+            e.HasData(new BotState { Id = BotState.SingletonId });
         });
     }
 }
