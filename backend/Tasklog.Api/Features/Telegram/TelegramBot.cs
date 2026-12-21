@@ -3,6 +3,7 @@ using System.Text;
 using Microsoft.EntityFrameworkCore;
 using Tasklog.Api.Data;
 using Tasklog.Api.Domain;
+using Tasklog.Api.Features.Calendar;
 using Tasklog.Api.Features.Planner;
 using Tasklog.Api.Features.Tasks;
 
@@ -20,6 +21,8 @@ public sealed class TelegramBot(
     PlannerOptions plannerOptions,
     ITelegramClient telegram,
     TelegramSettings settings,
+    GoogleCalendarSettings calendarSettings,
+    CalendarAccess calendar,
     TimeProvider clock,
     ILogger<TelegramBot> log)
 {
@@ -130,6 +133,14 @@ public sealed class TelegramBot(
                     ? BotTexts.NowBlock(block, isCurrent, Now, Tz, plannerOptions)
                     : BotTexts.Now(await TodayAsync(ct), Tz, plannerOptions);
                 await telegram.SendMessageAsync(chatId, nowHtml, nowKeyboard, ct);
+                break;
+
+            case "/calendar":
+                // No Google call: the status of the last read (the database only once after a restart).
+                var connected = calendarSettings.IsEnabled && await calendar.IsConnectedAsync(ct);
+                await telegram.SendMessageAsync(chatId, BotTexts.CalendarStatus(
+                    calendarSettings.IsEnabled, connected, calendar.LastSyncAt, calendar.LastError,
+                    calendarSettings.ConnectUrl, Now, Tz), null, ct);
                 break;
 
             default:

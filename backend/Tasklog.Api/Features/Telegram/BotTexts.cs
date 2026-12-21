@@ -53,7 +53,8 @@ public static class BotTexts
         "• <code>~dərin</code> — 🎯 dərin fokus işi, <code>~45dəq</code> / <code>~2saat</code> — nə qədər çəkəcək\n" +
         "• /bugun — bu günün işləri\n" +
         "• /plan — günün planı (saatlarla)\n" +
-        "• /indi — indi nə edim?";
+        "• /indi — indi nə edim?\n" +
+        "• /calendar — Google Calendar";
 
     // ------------------------------------------------------------ building blocks
 
@@ -217,11 +218,17 @@ public static class BotTexts
     public static string Plan(DayPlanView plan, TimeZoneInfo tz)
     {
         if (plan.Blocks.Count == 0 && plan.Unplanned.Count == 0)
-            return $"{PlanHeading}\nBu gün üçün planlanacaq iş yoxdur (son tarixi bu gün olan açıq iş yoxdur).";
+            return $"{PlanHeading}\nBu gün üçün planlanacaq iş yoxdur (son tarixi bu gün olan açıq iş yoxdur)." + CalendarLines(plan, tz);
+
+        // Blocks and the calendar's meetings, in time order.
+        var lines = plan.Blocks
+            .Select(b => (b.StartUtc, Text: $"{Span(b.StartUtc, b.EndUtc, tz)} {KindIcon(b.Task.Kind)} {Escape(Short(b.Task.Title, 60))}"))
+            .Concat((plan.Meetings ?? []).Select(m => (m.StartUtc, Text: MeetingLine(m, tz))))
+            .OrderBy(l => l.StartUtc);
 
         var sb = new StringBuilder(PlanHeading);
-        foreach (var b in plan.Blocks)
-            sb.Append($"\n{Span(b.StartUtc, b.EndUtc, tz)} {KindIcon(b.Task.Kind)} {Escape(Short(b.Task.Title, 60))}");
+        foreach (var line in lines) sb.Append('\n').Append(line.Text);
+        if (plan.CalendarFailed) sb.Append('\n').Append(CalendarReadFailed);
 
         if (plan.Unplanned.Count > 0)
         {
@@ -230,6 +237,21 @@ public static class BotTexts
             sb.Append($"\n+{plan.Unplanned.Count} iş vaxtsız qaldı: {string.Join(", ", reasons)}");
         }
 
+        return sb.ToString();
+    }
+
+    public const string CalendarReadFailed = "⚠️ Google Calendar oxunmadı, görüşlər nəzərə alınmayıb";
+
+    /// <summary>"11:00–12:00 📅 Komanda görüşü". The title comes from Google each time; it is never stored.</summary>
+    public static string MeetingLine(BusyEvent meeting, TimeZoneInfo tz) =>
+        $"{Span(meeting.StartUtc, meeting.EndUtc, tz)} 📅 {Escape(Short(meeting.Title, 60))}";
+
+    /// <summary>The meetings alone (a day without plan blocks), and the read failure, each on its own line.</summary>
+    private static string CalendarLines(DayPlanView plan, TimeZoneInfo tz)
+    {
+        var sb = new StringBuilder();
+        foreach (var m in (plan.Meetings ?? []).OrderBy(m => m.StartUtc)) sb.Append('\n').Append(MeetingLine(m, tz));
+        if (plan.CalendarFailed) sb.Append('\n').Append(CalendarReadFailed);
         return sb.ToString();
     }
 
@@ -243,7 +265,7 @@ public static class BotTexts
     public static string MorningBrief(TodayAgenda agenda, TimeZoneInfo tz, DayPlanView? plan = null)
     {
         if (agenda.Tasks.Count == 0)
-            return "Sabahın xeyir ☀️ Bu gün üçün planlanmış iş yoxdur.";
+            return "Sabahın xeyir ☀️ Bu gün üçün planlanmış iş yoxdur." + (plan is null ? "" : CalendarLines(plan, tz));
 
         var sb = new StringBuilder($"Sabahın xeyir ☀️ Bu gün <b>{agenda.Tasks.Count} iş</b>");
         if (agenda.OverdueCount > 0) sb.Append($" ({agenda.OverdueCount} gecikən)");
@@ -255,6 +277,31 @@ public static class BotTexts
         if (plan is not null) sb.Append("\n\n").Append(Plan(plan, tz));
 
         sb.Append("\n\n/indi — nədən başlayım?");
+        return sb.ToString();
+    }
+
+    /// <summary>The answer to /calendar.</summary>
+    public static string CalendarStatus(
+        bool configured, bool connected, DateTime? lastSyncAt, string? lastError, string connectUrl, DateTime nowUtc, TimeZoneInfo tz)
+    {
+        if (!configured)
+            return "📅 Google Calendar bu serverdə qurulmayıb: Render-də <code>Google__ClientId</code> və " +
+                   "<code>Google__ClientSecret</code> lazımdır (README → Google Calendar).";
+
+        var sb = new StringBuilder();
+        if (connected)
+        {
+            sb.Append("📅 Google Calendar qoşulub ✅");
+            if (lastSyncAt is { } sync)
+                sb.Append($"\nSon oxunma: {(LocalDate(sync, tz) == LocalDate(nowUtc, tz) ? $"{ToLocal(sync, tz):HH\\:mm}" : $"{ToLocal(sync, tz):dd.MM HH\\:mm}")}");
+        }
+        else
+        {
+            sb.Append("📅 Google Calendar qoşulmayıb.");
+        }
+
+        if (lastError is not null) sb.Append($"\n⚠️ Son xəta: {Escape(lastError)}");
+        sb.Append(connected ? $"\n\nYenidən qoşmaq: {connectUrl}" : $"\n\nQoşmaq üçün aç: {connectUrl}\n(Tasklog-a daxil olmamısansa, əvvəl giriş soruşulacaq.)");
         return sb.ToString();
     }
 
