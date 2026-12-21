@@ -17,7 +17,7 @@ Bir şifrə ilə qorunur, istənilən cihazdan brauzerdə açılır.
 
 ## Cloud-a deploy (pulsuz)
 
-Bu addımlar bir dəfə edilir. Sonra `main`-ə hər push avtomatik deploy olunur.
+Bu addımlar bir dəfə edilir. Sonra `main`-ə hər push CI keçəndən sonra deploy olunur (5-ci addım).
 
 1. **GitHub.** Kodu repo-ya push et. İlk push-da GitHub Actions EF Core migration-ı yaradıb repo-ya commit edir. CI yaşıl olana qədər gözlə.
 2. **Neon** ([neon.com](https://neon.com)): proyekt yarat, region **AWS Europe (Frankfurt)** olsun. Dashboard-da **Connect** düyməsini bas, **Connection pooling-i söndür** və connection string-i kopyala (`postgresql://…`).
@@ -25,6 +25,9 @@ Bu addımlar bir dəfə edilir. Sonra `main`-ə hər push avtomatik deploy olunu
    - `ConnectionStrings__Default` — Neon-dan kopyaladığın connection string;
    - `Auth__Password` — girişdə istifadə edəcəyin şifrə (ən azı 10 simvol).
 4. Deploy bitəndə Render `https://tasklog-xxxx.onrender.com` kimi bir link verəcək. Linki aç və şifrə ilə daxil ol.
+5. **Deploy Hook.** Deploy Render-in öz avtomatik deploy-u ilə yox, CI bütün yoxlamalardan keçəndən sonra **Deploy Hook** ilə gedir (yoxlanmış commit göndərilir; PR-larda deploy yoxdur).
+   Render → servis → **Settings → Deploy Hook** linkini kopyala, GitHub → repo → **Settings → Secrets and variables → Actions**-da `RENDER_DEPLOY_HOOK_URL` adlı secret kimi əlavə et; secret yoxdursa CI deploy etmir.
+   Render-in öz auto-deploy-u söndürülüb (`render.yaml`-da `autoDeployTrigger: off`), deploy yalnız CI-dan gedir.
 
 **Pulsuz planın şərtləri:**
 - Render 15 dəqiqə istifadə olunmayanda app-i yatırır. Yatandan sonra ilk açılış ~1 dəqiqə çəkir, sonra normal sürətlə işləyir. Data Neon-dadır, ona görə yatmaq heç nəyi itirmir.
