@@ -1,0 +1,214 @@
+using Tasklog.Api.Domain;
+
+namespace Tasklog.Api.Features.Planner;
+
+/// <summary>What the planner needs to know about one open task.</summary>
+public sealed record PlanTask(
+    Guid Id,
+    TaskKind Kind,
+    int? EstimateMinutes,
+    Priority Priority,
+    DateTime? DueUtc,
+    DateTime CreatedUtc,
+    DateTime? PlannedStartUtc = null,
+    DateTime? PlannedEndUtc = null);
+
+public sealed record PlanInput(
+    DateOnly Day,
+    DateTime NowUtc,
+    TimeZoneInfo Tz,
+    IReadOnlyList<PlanTask> Tasks,
+    IReadOnlyList<(DateTime StartUtc, DateTime EndUtc)> Busy,
+    PlannerOptions Options);
+
+public sealed record PlannedBlock(Guid TaskId, DateTime StartUtc, DateTime EndUtc);
+
+public enum UnplannedReason
+{
+    /// <summary>More 🎯 or ⚡ tasks than the day allows; the task stays on the list without a time.</summary>
+    DailyLimit,
+
+    /// <summary>Free time exists, but not before the task's deadline.</summary>
+    NoTimeBeforeDeadline,
+
+    /// <summary>No free window left.</summary>
+    NoFreeTime
+}
+
+public sealed record UnplannedTask(Guid TaskId, UnplannedReason Reason);
+
+/// <summary>Blocks by start time; unplanned tasks in rank order.</summary>
+public sealed record DayPlan(IReadOnlyList<PlannedBlock> Blocks, IReadOnlyList<UnplannedTask> Unplanned);
+
+/// <summary>
+/// Builds the day's time plan. A pure function: no database, no clock, no HTTP.
+///
+/// Candidates: the open tasks due by the end of the day (overdue included);
+/// tasks without a deadline are not planned. Rank: overdue first, then
+/// priority (high to low), then the earlier deadline, then the older task.
+/// At most 2 🎯 and 3 ⚡ get a block (the rest: DailyLimit). 🎯 tries
+/// 10–15, 15–21, 09–10; ⚡ tries 15–18, 09–10, 18–21, then the gaps in 10–15.
+/// 15 minutes free after a 🎯 block, 5 after a ⚡ one, 5 around busy time.
+/// No block starts before now (rounded up to 15 minutes). A block ends
+/// before its task's deadline when the deadline has a clock time (not 23:59)
+/// and is still ahead.
+///
+/// Stability: re-planning during the day leaves alone the blocks that have
+/// started and the future ones still valid (no clash, within the limit,
+/// before the deadline); only tasks without a block, or whose block clashes,
+/// are placed. So the plan does not jump around.
+/// </summary>
+public static class DayPlanner
+{
+    private static readonly TimeOnly EndOfDayMarker = new(23, 59);
+
+    public static DayPlan Plan(PlanInput input)
+    {
+        var o = input.Options;
+        var now = input.NowUtc;
+        var dayStart = LocalToUtc(input.Day, TimeOnly.MinValue, input.Tz);
+        var dayEnd = LocalToUtc(input.Day.AddDays(1), TimeOnly.MinValue, input.Tz);
+        var earliest = RoundUp(now, o.RoundNowUpToMinutes, input.Tz);
+
+        var ranked = input.Tasks
+            .Where(t => t.DueUtc is { } due && due < dayEnd)
+            .OrderBy(t => t.DueUtc < now ? 0 : 1)
+            .ThenByDescending(t => t.Priority)
+            .ThenBy(t => t.DueUtc)
+            .ThenBy(t => t.CreatedUtc)
+            .ToList();
+
+        bool HasBlockToday(PlanTask t) =>
+            t.PlannedStartUtc is { } s && t.PlannedEndUtc is { } e && s >= dayStart && s < dayEnd && e > s;
+
+        bool HasStarted(PlanTask t) => HasBlockToday(t) && t.PlannedStartUtc <= now;
+
+        // ---- 1. Who gets a block at all. Started blocks stay and count first.
+        var unplanned = new List<UnplannedTask>();
+        var used = new Dictionary<TaskKind, int> { [TaskKind.Deep] = 0, [TaskKind.Quick] = 0 };
+        var selected = new HashSet<Guid>();
+
+        foreach (var t in ranked.Where(HasStarted))
+        {
+            selected.Add(t.Id);
+            used[t.Kind]++;
+        }
+
+        foreach (var t in ranked.Where(t => !HasStarted(t)))
+        {
+            if (used[t.Kind] < o.MaxPerDay(t.Kind))
+            {
+                selected.Add(t.Id);
+                used[t.Kind]++;
+            }
+            else
+            {
+                unplanned.Add(new UnplannedTask(t.Id, UnplannedReason.DailyLimit));
+            }
+        }
+
+        // Reserved time: busy intervals with their margin, and every block with the break after it.
+        var margin = TimeSpan.FromMinutes(o.BusyMarginMinutes);
+        var reserved = input.Busy.Select(b => (Start: b.StartUtc - margin, End: b.EndUtc + margin)).ToList();
+        var blocks = new List<PlannedBlock>();
+
+        void Book(PlanTask t, DateTime start, DateTime end)
+        {
+            blocks.Add(new PlannedBlock(t.Id, start, end));
+            reserved.Add((start, end + Break(t)));
+        }
+
+        TimeSpan Break(PlanTask t) => TimeSpan.FromMinutes(o.BreakAfterMinutes(t.Kind));
+
+        bool Clashes(DateTime start, DateTime end, TimeSpan breakAfter) =>
+            reserved.Any(r => start < r.End && r.Start < end + breakAfter);
+
+        // A deadline with a clock time that is still ahead; an overdue task is planned like one without.
+        DateTime? Deadline(PlanTask t) =>
+            t.DueUtc is { } due && due > now && TimeOnly.FromDateTime(ToLocal(due, input.Tz)) != EndOfDayMarker
+                ? due
+                : null;
+
+        // ---- 2. Started blocks are not touched.
+        foreach (var t in ranked.Where(t => selected.Contains(t.Id) && HasStarted(t)))
+            Book(t, t.PlannedStartUtc!.Value, t.PlannedEndUtc!.Value);
+
+        // ---- 3. Future blocks that are still valid stay where they are.
+        var toPlace = new List<PlanTask>();
+        foreach (var t in ranked.Where(t => selected.Contains(t.Id) && !HasStarted(t)))
+        {
+            var valid = HasBlockToday(t)
+                        && t.PlannedStartUtc >= earliest
+                        && !Clashes(t.PlannedStartUtc!.Value, t.PlannedEndUtc!.Value, Break(t))
+                        && (Deadline(t) is not { } deadline || t.PlannedEndUtc <= deadline);
+
+            if (valid) Book(t, t.PlannedStartUtc!.Value, t.PlannedEndUtc!.Value);
+            else toPlace.Add(t);
+        }
+
+        // ---- 4. Everyone else, in rank order, into the first window with room.
+        foreach (var t in toPlace)
+        {
+            var length = TimeSpan.FromMinutes(t.EstimateMinutes ?? o.DefaultMinutes(t.Kind));
+            var windows = o.Windows(t.Kind);
+            var deadline = Deadline(t);
+
+            if (FindSlot(windows, length, Break(t), deadline) is { } start)
+                Book(t, start, start + length);
+            else if (deadline is not null && FindSlot(windows, length, Break(t), null) is not null)
+                unplanned.Add(new UnplannedTask(t.Id, UnplannedReason.NoTimeBeforeDeadline));
+            else
+                unplanned.Add(new UnplannedTask(t.Id, UnplannedReason.NoFreeTime));
+        }
+
+        var rank = ranked.Select((t, i) => (t.Id, i)).ToDictionary(x => x.Id, x => x.i);
+        return new DayPlan(
+            blocks.OrderBy(b => b.StartUtc).ToList(),
+            unplanned.OrderBy(u => rank[u.TaskId]).ToList());
+
+        DateTime? FindSlot(IReadOnlyList<TimeWindow> windows, TimeSpan length, TimeSpan breakAfter, DateTime? mustEndBy)
+        {
+            foreach (var w in windows)
+            {
+                var windowStart = LocalToUtc(input.Day, w.Start, input.Tz);
+                var windowEnd = LocalToUtc(input.Day, w.End, input.Tz);
+                var latestEnd = mustEndBy is { } d && d < windowEnd ? d : windowEnd;
+
+                var start = windowStart > earliest ? windowStart : earliest;
+                while (start + length <= latestEnd)
+                {
+                    var end = start + length;
+                    var clash = reserved
+                        .Where(r => start < r.End && r.Start < end + breakAfter)
+                        .Select(r => (DateTime?)r.End)
+                        .Max();
+                    if (clash is null) return start;
+                    start = clash.Value; // jump past what is in the way and try again
+                }
+            }
+
+            return null;
+        }
+    }
+
+    /// <summary>Now, rounded up to the next <paramref name="minutes"/> of the local clock (13:07 → 13:15; 13:00 stays).</summary>
+    internal static DateTime RoundUp(DateTime nowUtc, int minutes, TimeZoneInfo tz)
+    {
+        if (minutes <= 1) return nowUtc;
+        var local = ToLocal(nowUtc, tz);
+        var step = TimeSpan.FromMinutes(minutes).Ticks;
+        var rounded = new DateTime((local.Ticks + step - 1) / step * step, DateTimeKind.Unspecified);
+        return LocalToUtc(DateOnly.FromDateTime(rounded), TimeOnly.FromDateTime(rounded), tz);
+    }
+
+    private static DateTime ToLocal(DateTime utc, TimeZoneInfo tz) =>
+        TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), tz);
+
+    private static DateTime LocalToUtc(DateOnly day, TimeOnly time, TimeZoneInfo tz)
+    {
+        var local = day.ToDateTime(time, DateTimeKind.Unspecified);
+        // A clock time skipped by a daylight-saving jump does not exist; take the hour after.
+        if (tz.IsInvalidTime(local)) local = local.AddHours(1);
+        return TimeZoneInfo.ConvertTimeToUtc(local, tz);
+    }
+}
