@@ -29,14 +29,16 @@ public sealed class ActivityLogInterceptor(TimeProvider clock) : SaveChangesInte
         nameof(TaskItem.SeriesId),
         // The day planner rewrites these every morning; the history must not fill up with that.
         nameof(TaskItem.PlannedStart),
-        nameof(TaskItem.PlannedEnd)
+        nameof(TaskItem.PlannedEnd),
+        nameof(TaskItem.CalendarEventId)
     ];
 
     /// <summary>Written by the day planner only: a change to just these is not a user edit, so UpdatedAt stays.</summary>
     private static readonly HashSet<string> PlannerTaskFields =
     [
         nameof(TaskItem.PlannedStart),
-        nameof(TaskItem.PlannedEnd)
+        nameof(TaskItem.PlannedEnd),
+        nameof(TaskItem.CalendarEventId) // the calendar sync's link to its event
     ];
 
     // IsDone is handled as Completed/Reopened; reordering alone is not worth a history line.

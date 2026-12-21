@@ -51,6 +51,12 @@ public class TaskItem : IHasTimestamps
     /// <inheritdoc cref="PlannedStart"/>
     public DateTime? PlannedEnd { get; set; }
 
+    /// <summary>
+    /// The Google Calendar event that shows this task's block, while there is
+    /// one. Written only by the calendar sync; bookkeeping like PlannedStart.
+    /// </summary>
+    public string? CalendarEventId { get; set; }
+
     public List<SubTask> SubTasks { get; set; } = [];
 
     public DateTime CreatedAt { get; set; }
@@ -155,4 +161,30 @@ public class BotState
 
     /// <summary>The user's local day the evening summary was last sent on.</summary>
     public DateOnly? LastEveningSummaryOn { get; set; }
+}
+
+/// <summary>
+/// The Google Calendar connection. One row, always there (Id 1, seeded).
+/// The refresh token is stored only encrypted (ASP.NET Core Data Protection,
+/// keys in the database). Meeting titles are never stored anywhere.
+/// </summary>
+public class CalendarConnection
+{
+    public const int SingletonId = 1;
+
+    public int Id { get; set; } = SingletonId;
+
+    /// <summary>Null = not connected.</summary>
+    public string? ProtectedRefreshToken { get; set; }
+
+    public DateTime? ConnectedAt { get; set; }
+
+    /// <summary>The last successful read from Google.</summary>
+    public DateTime? LastSyncAt { get; set; }
+
+    /// <summary>The last failure, short and without any token or meeting title; null after a success.</summary>
+    public string? LastError { get; set; }
+
+    /// <summary>When the user was told on Telegram that the connection broke: told once, until they connect again.</summary>
+    public DateTime? LastErrorNotifiedAt { get; set; }
 }

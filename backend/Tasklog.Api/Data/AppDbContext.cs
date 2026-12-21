@@ -19,6 +19,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<ActivityEntry> ActivityEntries => Set<ActivityEntry>();
     public DbSet<JournalEntry> JournalEntries => Set<JournalEntry>();
     public DbSet<BotState> BotStates => Set<BotState>();
+    public DbSet<CalendarConnection> CalendarConnections => Set<CalendarConnection>();
 
     /// <summary>
     /// ASP.NET Core's cookie-encryption keys. Kept in the database so a login
@@ -55,6 +56,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
             e.HasIndex(t => new { t.IsCompleted, t.DueAt });
             e.HasIndex(t => t.SeriesId);
             e.HasIndex(t => t.CreatedAt);
+            e.Property(t => t.CalendarEventId).HasMaxLength(1024);
         });
 
         modelBuilder.Entity<SubTask>(e =>
@@ -87,6 +89,14 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
         {
             e.Property(b => b.Id).ValueGeneratedNever();
             e.HasData(new BotState { Id = BotState.SingletonId });
+        });
+
+        // One row, like BotState.
+        modelBuilder.Entity<CalendarConnection>(e =>
+        {
+            e.Property(c => c.Id).ValueGeneratedNever();
+            e.Property(c => c.LastError).HasMaxLength(500);
+            e.HasData(new CalendarConnection { Id = CalendarConnection.SingletonId });
         });
     }
 }
