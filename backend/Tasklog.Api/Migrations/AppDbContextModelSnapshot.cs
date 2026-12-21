@@ -97,6 +97,9 @@ namespace Tasklog.Api.Migrations
                     b.Property<DateOnly?>("LastMorningBriefOn")
                         .HasColumnType("date");
 
+                    b.Property<DateTime?>("LastUpdateAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<long>("LastUpdateId")
                         .HasColumnType("bigint");
 

@@ -51,15 +51,27 @@ public sealed class TelegramBot(
         }
     }
 
+    /// <summary>After this long without updates, Telegram may restart its update ids at random.</summary>
+    public static readonly TimeSpan UpdateIdResetAfter = TimeSpan.FromDays(7);
+
     /// <summary>
-    /// Marks the update as handled, atomically: only the first of several
-    /// copies of an update (Telegram resends while the instance wakes up) wins.
-    /// The claim comes before the work, so a copy can never create tasks twice.
+    /// Marks the update as handled, atomically (one UPDATE): only the first of
+    /// several copies of an update (Telegram resends while the instance wakes
+    /// up) wins. The claim comes before the work, so a copy can never create
+    /// tasks twice. Ids only grow, except after a week of silence, when
+    /// Telegram picks the next one at random: then any id is accepted.
     /// </summary>
-    private async Task<bool> ClaimAsync(long updateId, CancellationToken ct) =>
-        await db.BotStates
-            .Where(b => b.Id == BotState.SingletonId && b.LastUpdateId < updateId)
-            .ExecuteUpdateAsync(s => s.SetProperty(b => b.LastUpdateId, updateId), ct) == 1;
+    private async Task<bool> ClaimAsync(long updateId, CancellationToken ct)
+    {
+        var now = Now;
+        var silentSince = now - UpdateIdResetAfter;
+        return await db.BotStates
+            .Where(b => b.Id == BotState.SingletonId &&
+                        (b.LastUpdateId < updateId || b.LastUpdateAt == null || b.LastUpdateAt < silentSince))
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(b => b.LastUpdateId, updateId)
+                .SetProperty(b => b.LastUpdateAt, now), ct) == 1;
+    }
 
     // ================================================================ messages
 

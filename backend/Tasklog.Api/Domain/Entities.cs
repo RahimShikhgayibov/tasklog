@@ -128,6 +128,13 @@ public class BotState
     /// </summary>
     public long LastUpdateId { get; set; }
 
+    /// <summary>
+    /// When <see cref="LastUpdateId"/> was handled (UTC). After a week without
+    /// updates Telegram picks the next update id at random, possibly below
+    /// <see cref="LastUpdateId"/>; past that, any id is accepted.
+    /// </summary>
+    public DateTime? LastUpdateAt { get; set; }
+
     /// <summary>The user's local day the morning brief was last sent on.</summary>
     public DateOnly? LastMorningBriefOn { get; set; }
 

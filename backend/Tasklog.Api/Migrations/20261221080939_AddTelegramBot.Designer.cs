@@ -13,7 +13,7 @@ using Tasklog.Api.Data;
 namespace Tasklog.Api.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20261221073038_AddTelegramBot")]
+    [Migration("20261221080939_AddTelegramBot")]
     partial class AddTelegramBot
     {
         /// <inheritdoc />
@@ -99,6 +99,9 @@ namespace Tasklog.Api.Migrations
 
                     b.Property<DateOnly?>("LastMorningBriefOn")
                         .HasColumnType("date");
+
+                    b.Property<DateTime?>("LastUpdateAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<long>("LastUpdateId")
                         .HasColumnType("bigint");
