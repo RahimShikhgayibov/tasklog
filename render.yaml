@@ -9,7 +9,7 @@ services:
     dockerfilePath: ./Dockerfile
     dockerContext: .
     healthCheckPath: /health
-    autoDeployTrigger: commit
+    autoDeployTrigger: off # deploys come only from CI (Deploy Hook, see ci.yml)
     envVars:
       # Neon connection string (postgresql://… URL is fine; use the non-pooled one)
       - key: ConnectionStrings__Default

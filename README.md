@@ -27,6 +27,7 @@ Bu addımlar bir dəfə edilir. Sonra `main`-ə hər push CI keçəndən sonra d
 4. Deploy bitəndə Render `https://tasklog-xxxx.onrender.com` kimi bir link verəcək. Linki aç və şifrə ilə daxil ol.
 5. **Deploy Hook.** Deploy Render-in öz avtomatik deploy-u ilə yox, CI bütün yoxlamalardan keçəndən sonra **Deploy Hook** ilə gedir (yoxlanmış commit göndərilir; PR-larda deploy yoxdur).
    Render → servis → **Settings → Deploy Hook** linkini kopyala, GitHub → repo → **Settings → Secrets and variables → Actions**-da `RENDER_DEPLOY_HOOK_URL` adlı secret kimi əlavə et; secret yoxdursa CI deploy etmir.
+   Render-in öz auto-deploy-u söndürülüb (`render.yaml`-da `autoDeployTrigger: off`), deploy yalnız CI-dan gedir.
 
 **Pulsuz planın şərtləri:**
 - Render 15 dəqiqə istifadə olunmayanda app-i yatırır. Yatandan sonra ilk açılış ~1 dəqiqə çəkir, sonra normal sürətlə işləyir. Data Neon-dadır, ona görə yatmaq heç nəyi itirmir.
