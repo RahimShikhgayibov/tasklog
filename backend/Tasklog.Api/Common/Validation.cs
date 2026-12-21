@@ -18,6 +18,14 @@ public sealed class Validation
 
     public IResult ToResult() => Results.ValidationProblem(_errors);
 
+    public const int MinEstimateMinutes = 5;
+    public const int MaxEstimateMinutes = 480;
+
+    /// <summary>Null is fine (the kind's default).</summary>
+    public Validation Estimate(int? minutes, string field = "estimateMinutes") =>
+        Require(minutes is null or (>= MinEstimateMinutes and <= MaxEstimateMinutes), field,
+            $"Müddət {MinEstimateMinutes}–{MaxEstimateMinutes} dəqiqə olmalıdır.");
+
     public static Validation Title(string? title, string field = "title") =>
         new Validation()
             .Require(!string.IsNullOrWhiteSpace(title), field, "Ad boş ola bilməz.")

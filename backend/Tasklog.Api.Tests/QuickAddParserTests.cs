@@ -12,7 +12,8 @@ namespace Tasklog.Api.Tests;
 public sealed class QuickAddParserTests
 {
     private sealed record Expected(
-        string Title, string[] Tags, string? Priority, string? Category, string? DueAt, string? Recurrence);
+        string Title, string[] Tags, string? Priority, string? Category, string? DueAt, string? Recurrence,
+        string? Kind, int? EstimateMinutes);
 
     private sealed record Case(string Name, string Input, Expected Expected);
 
@@ -52,6 +53,8 @@ public sealed class QuickAddParserTests
         Assert.Equal(e.Category is null ? null : categories.Single(x => x.Name == e.Category).Id, result.CategoryId);
         Assert.Equal(e.DueAt is null ? null : LocalToUtc(e.DueAt, tz), result.DueAtUtc);
         Assert.Equal(e.Recurrence is null ? null : Enum.Parse<Recurrence>(e.Recurrence), result.Recurrence);
+        Assert.Equal(e.Kind is null ? null : Enum.Parse<TaskKind>(e.Kind), result.Kind);
+        Assert.Equal(e.EstimateMinutes, result.EstimateMinutes);
     }
 
     [Fact]

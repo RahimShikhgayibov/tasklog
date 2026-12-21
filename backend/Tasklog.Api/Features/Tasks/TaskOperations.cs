@@ -24,7 +24,7 @@ public sealed class TaskOperations(AppDbContext db, TimeProvider clock)
 
     public async Task<CreateResult> CreateAsync(CreateTaskRequest req, CancellationToken ct)
     {
-        var validation = Validation.Title(req.Title);
+        var validation = Validation.Title(req.Title).Estimate(req.EstimateMinutes);
         if (req.CategoryId is { } catId)
             validation.Require(await db.Categories.AnyAsync(c => c.Id == catId, ct), "categoryId", "Kateqoriya tapılmadı.");
         if (!validation.IsValid) return new CreateResult(null, validation);
@@ -38,6 +38,8 @@ public sealed class TaskOperations(AppDbContext db, TimeProvider clock)
             CategoryId = req.CategoryId,
             Tags = TaskMapping.NormalizeTags(req.Tags),
             Recurrence = req.Recurrence ?? Recurrence.None,
+            Kind = req.Kind ?? TaskKind.Quick,
+            EstimateMinutes = req.EstimateMinutes,
             SubTasks = (req.SubTasks ?? Enumerable.Empty<string>())
                 .Where(s => !string.IsNullOrWhiteSpace(s))
                 .Select((s, i) => new SubTask { Title = s.Trim(), Order = i })
@@ -63,6 +65,7 @@ public sealed class TaskOperations(AppDbContext db, TimeProvider clock)
         var now = clock.GetUtcNow().UtcDateTime;
         task.IsCompleted = true;
         task.CompletedAt = now;
+        ClearPlan(task);
 
         TaskItem? next = null;
         if (task.Recurrence != Recurrence.None)
@@ -76,6 +79,8 @@ public sealed class TaskOperations(AppDbContext db, TimeProvider clock)
                 Tags = [.. task.Tags],
                 Recurrence = task.Recurrence,
                 SeriesId = task.SeriesId,
+                Kind = task.Kind,
+                EstimateMinutes = task.EstimateMinutes,
                 DueAt = RecurrenceCalculator.NextDueUtc(task.DueAt, task.Recurrence, now, tz),
                 SubTasks = task.SubTasks
                     .OrderBy(s => s.Order)
@@ -112,8 +117,27 @@ public sealed class TaskOperations(AppDbContext db, TimeProvider clock)
         if (task is null) return null;
 
         task.DueAt = dueUtc?.ToUniversalTime();
+        ClearPlan(task); // its block was for the old day; the next planning finds it a new one
         await db.SaveChangesAsync(ct); // the interceptor logs "DueAt" in the history
         return task;
+    }
+
+    /// <summary>Changes the kind (⚡/🎯); logged in the history. Null when the task does not exist.</summary>
+    public async Task<TaskItem?> SetKindAsync(Guid id, TaskKind kind, CancellationToken ct)
+    {
+        var task = await FindAsync(id, ct);
+        if (task is null) return null;
+
+        task.Kind = kind;
+        await db.SaveChangesAsync(ct);
+        return task;
+    }
+
+    /// <summary>Only this task's plan: the rest of the day is not re-planned.</summary>
+    private static void ClearPlan(TaskItem task)
+    {
+        task.PlannedStart = null;
+        task.PlannedEnd = null;
     }
 
     /// <summary>The task stays in the history. Returns the deleted task, or null when it did not exist.</summary>

@@ -1,5 +1,5 @@
 import { addDays, setHours, setMinutes, startOfDay } from "date-fns";
-import type { Category, Priority, Recurrence } from "../api/types";
+import type { Category, Priority, Recurrence, TaskKind } from "../api/types";
 
 /**
  * Parses the quick-add line, e.g.
@@ -13,6 +13,9 @@ import type { Category, Priority, Recurrence } from "../api/types";
  *   bu gün | bugün | sabah | birigün | 15.11 | 15.11.2026 → day
  *   15:00             → time (without a day it means today)
  *   hər gün | iş günləri | hər həftə | hər ay → recurrence
+ *   ~dərin (~derin)   → kind Deep (🎯 Dərin fokus)
+ *   ~45dəq ~45deq ~45d ~2saat ~2s ~1.5saat ~1,5saat → estimate in minutes
+ *                       (outside 5–480 the token stays in the title)
  *
  * A day without a time gets 23:59 ("by the end of the day").
  */
@@ -23,6 +26,8 @@ export interface QuickAddResult {
   categoryId?: string;
   dueAt?: Date;
   recurrence?: Recurrence;
+  kind?: TaskKind;
+  estimateMinutes?: number;
 }
 
 // \b does not work for letters like ə, ş, ı — use Unicode-aware boundaries.
@@ -48,6 +53,11 @@ const DAY_WORDS: [RegExp, number][] = [
   [re("sabah"), 1],
   [re("birigün"), 2],
 ];
+
+const KIND_RE = re("~(?:dərin|derin)");
+const ESTIMATE_RE = re("~([0-9]+(?:[.,][0-9]+)?)(dəq|deq|saat|d|s)");
+const MIN_ESTIMATE = 5;
+const MAX_ESTIMATE = 480;
 
 const DATE_RE = re("(\\d{1,2})\\.(\\d{1,2})(?:\\.(\\d{4}))?");
 const TIME_RE = re("([01]?\\d|2[0-3]):([0-5]\\d)");
@@ -78,6 +88,20 @@ export function parseQuickAdd(input: string, categories: Category[], now = new D
     if (take(pattern)) {
       result.priority = value;
       break;
+    }
+  }
+
+  if (take(KIND_RE)) result.kind = "Deep";
+
+  // Before dates, so "~1.5saat" is not read as a date. Only a valid length is taken out.
+  const est = text.match(ESTIMATE_RE);
+  if (est?.[1] && est[2] && est.index !== undefined) {
+    const value = Number(est[1].replace(",", "."));
+    const unit = lower(est[2]);
+    const minutes = Math.round(unit === "saat" || unit === "s" ? value * 60 : value);
+    if (minutes >= MIN_ESTIMATE && minutes <= MAX_ESTIMATE) {
+      result.estimateMinutes = minutes;
+      text = text.slice(0, est.index) + " " + text.slice(est.index + est[0].length);
     }
   }
 

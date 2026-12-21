@@ -115,8 +115,8 @@ public sealed class TelegramBotTests(BotApp bot) : IClassFixture<BotApp>
         Assert.Contains("<b>Hesabat hazırla</b>", first.Text);
         Assert.Contains("Sabah 15:00", first.Text);
         Assert.Contains("İş", first.Text);
-        Assert.Equal([$"d:{report.Id}", $"t:{report.Id}", $"u:{report.Id}"], first.Keyboard.Data());
-        Assert.Equal([$"d:{book.Id}", $"t:{book.Id}", $"u:{book.Id}"], bot.Telegram.Sent[1].Keyboard.Data());
+        Assert.Equal([$"d:{report.Id}", $"t:{report.Id}", $"u:{report.Id}", $"k:{report.Id}"], first.Keyboard.Data());
+        Assert.Equal([$"d:{book.Id}", $"t:{book.Id}", $"u:{book.Id}", $"k:{book.Id}"], bot.Telegram.Sent[1].Keyboard.Data());
 
         // The task looks the same in the history as one made in the web app.
         var history = await (await bot.ApiAsync()).GetAsync<ActivityPageDto>($"/api/activity?taskId={report.Id}");

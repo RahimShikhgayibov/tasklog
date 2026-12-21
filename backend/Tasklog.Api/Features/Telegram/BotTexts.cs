@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Tasklog.Api.Common;
 using Tasklog.Api.Data;
 using Tasklog.Api.Domain;
+using Tasklog.Api.Features.Planner;
 
 namespace Tasklog.Api.Features.Telegram;
 
@@ -49,7 +50,9 @@ public static class BotTexts
     public static readonly string Welcome =
         "Salam! 👋 Mən Tasklog botuyam.\n" +
         "• Mətn yaz — hər sətir bir tapşırıq olur, məs. <code>Hesabat hazırla sabah 15:00 !yüksək</code>\n" +
+        "• <code>~dərin</code> — 🎯 dərin fokus işi, <code>~45dəq</code> / <code>~2saat</code> — nə qədər çəkəcək\n" +
         "• /bugun — bu günün işləri\n" +
+        "• /plan — günün planı (saatlarla)\n" +
         "• /indi — indi nə edim?";
 
     // ------------------------------------------------------------ building blocks
@@ -108,15 +111,26 @@ public static class BotTexts
         _ => null
     };
 
+    public static string KindIcon(TaskKind kind) => kind == TaskKind.Deep ? "🎯" : "⚡";
+
+    /// <summary>"🎯 · ~90 dəq": the kind and the estimate (the kind's default when none is set).</summary>
+    public static string KindAndEstimate(TaskItem t, PlannerOptions options) =>
+        $"{KindIcon(t.Kind)} · ~{t.EstimateMinutes ?? options.DefaultMinutes(t.Kind)} dəq";
+
+    /// <summary>"10:00–11:30" in the user's clock.</summary>
+    public static string Span(DateTime startUtc, DateTime endUtc, TimeZoneInfo tz) =>
+        $"{ToLocal(startUtc, tz):HH\\:mm}–{ToLocal(endUtc, tz):HH\\:mm}";
+
     private static string Capitalize(string s) =>
         s.Length == 0 ? s : char.ToUpper(s[0], CultureInfo.InvariantCulture) + s[1..];
 
-    /// <summary>"<b>Hesabat</b> · Sabah 15:00 · 🔴 yüksək · İş · 🔁 hər gün · #iş"</summary>
-    public static string TaskLine(TaskItem t, string? categoryName, DateTime nowUtc, TimeZoneInfo tz, int maxTitle = 300)
+    /// <summary>"<b>Hesabat</b> · Sabah 15:00 · 🔴 yüksək · 🎯 · ~90 dəq · İş · 🔁 hər gün · #iş"</summary>
+    public static string TaskLine(TaskItem t, string? categoryName, DateTime nowUtc, TimeZoneInfo tz, PlannerOptions options, int maxTitle = 300)
     {
         var parts = new List<string> { $"<b>{Escape(Short(t.Title, maxTitle))}</b>" };
         if (t.DueAt is { } due) parts.Add(Capitalize(Due(due, nowUtc, tz)));
         parts.Add(Priority(t.Priority));
+        parts.Add(KindAndEstimate(t, options));
         if (categoryName is not null) parts.Add(Escape(categoryName));
         if (Recurrence(t.Recurrence) is { } r) parts.Add(r);
         if (t.Tags.Count > 0) parts.Add(Escape(string.Join(" ", t.Tags.Select(tag => "#" + tag))));
@@ -128,6 +142,9 @@ public static class BotTexts
     public static InlineButton DoneButton(Guid id) => new("✅ Bitdi", $"d:{id}");
     public static InlineButton TomorrowButton(Guid id) => new("⏭️ Sabah", $"t:{id}");
     public static InlineButton UndoButton(Guid id) => new("↩️ Geri al", $"u:{id}");
+    /// <summary>Switches the kind: a ⚡ task offers "🎯 Dərin", a 🎯 one "⚡ Vacib".</summary>
+    public static InlineButton KindButton(TaskItem t) =>
+        new(t.Kind == TaskKind.Deep ? "⚡ Vacib" : "🎯 Dərin", $"k:{t.Id}");
     /// <summary>Carries the summary's own day, so a press after midnight still moves that day's tasks.</summary>
     public static InlineButton MoveRestButton(DateOnly day) =>
         new("⏭️ Qalanları sabaha keçir", $"r:{day.ToString(DayFormat, CultureInfo.InvariantCulture)}");
@@ -139,9 +156,10 @@ public static class BotTexts
 
     // ------------------------------------------------------------ messages
 
-    public static (string Html, InlineKeyboard Keyboard) Created(TaskItem t, string? categoryName, DateTime nowUtc, TimeZoneInfo tz) =>
-        ($"🆕 {TaskLine(t, categoryName, nowUtc, tz)}",
-         InlineKeyboard.Row(DoneButton(t.Id), TomorrowButton(t.Id), UndoButton(t.Id)));
+    public static (string Html, InlineKeyboard Keyboard) Created(
+        TaskItem t, string? categoryName, DateTime nowUtc, TimeZoneInfo tz, PlannerOptions options) =>
+        ($"🆕 {TaskLine(t, categoryName, nowUtc, tz, options)}",
+         new InlineKeyboard([[DoneButton(t.Id), TomorrowButton(t.Id), UndoButton(t.Id)], [KindButton(t)]]));
 
     /// <summary>/bugun: the list plus one ✅ button per task (at most 10).</summary>
     public static (string Html, InlineKeyboard? Keyboard) TodayList(TodayAgenda agenda, TimeZoneInfo tz)
@@ -174,15 +192,55 @@ public static class BotTexts
     /// <summary>/indi: the one task to do now, or null when there is none.</summary>
     public static TaskItem? PickNow(TodayAgenda agenda) => agenda.Tasks.FirstOrDefault();
 
-    public static (string Html, InlineKeyboard? Keyboard) Now(TodayAgenda agenda, TimeZoneInfo tz)
+    public static (string Html, InlineKeyboard? Keyboard) Now(TodayAgenda agenda, TimeZoneInfo tz, PlannerOptions options)
     {
         if (PickNow(agenda) is not { } t) return (NothingOpenToday, null);
 
         var head = agenda.IsOverdue(t) ? "👉 İndi bunu et (gecikir):" : "👉 İndi bunu et:";
-        return ($"{head}\n{TaskLine(t, null, agenda.NowUtc, tz)}", InlineKeyboard.Row(DoneButton(t.Id), TomorrowButton(t.Id)));
+        return ($"{head}\n{TaskLine(t, null, agenda.NowUtc, tz, options)}", InlineKeyboard.Row(DoneButton(t.Id), TomorrowButton(t.Id)));
     }
 
-    public static string MorningBrief(TodayAgenda agenda, TimeZoneInfo tz)
+    /// <summary>/indi with a plan: "İndi: 10:00–11:30 🎯 …", or the next block of the day.</summary>
+    public static (string Html, InlineKeyboard Keyboard) NowBlock(PlanEntry block, bool isCurrent, DateTime nowUtc, TimeZoneInfo tz, PlannerOptions options)
+    {
+        var head = isCurrent ? "👉 İndi" : "⏳ Növbəti";
+        return ($"{head}: {Span(block.StartUtc, block.EndUtc, tz)} {KindIcon(block.Task.Kind)}\n{TaskLine(block.Task, null, nowUtc, tz, options)}",
+            InlineKeyboard.Row(DoneButton(block.Task.Id), TomorrowButton(block.Task.Id)));
+    }
+
+    public const string PlanHeading = "🗓 <b>Bu günün planı</b>";
+
+    /// <summary>
+    /// "🗓 Bu günün planı" with one line per block ("10:00–11:30 🎯 Hesabat hazırla"),
+    /// then the tasks left without a time, briefly ("+2 iş vaxtsız qaldı: limit").
+    /// </summary>
+    public static string Plan(DayPlanView plan, TimeZoneInfo tz)
+    {
+        if (plan.Blocks.Count == 0 && plan.Unplanned.Count == 0)
+            return $"{PlanHeading}\nBu gün üçün planlanacaq iş yoxdur (son tarixi bu gün olan açıq iş yoxdur).";
+
+        var sb = new StringBuilder(PlanHeading);
+        foreach (var b in plan.Blocks)
+            sb.Append($"\n{Span(b.StartUtc, b.EndUtc, tz)} {KindIcon(b.Task.Kind)} {Escape(Short(b.Task.Title, 60))}");
+
+        if (plan.Unplanned.Count > 0)
+        {
+            var reasons = plan.Unplanned.GroupBy(u => u.Reason).Select(g =>
+                plan.Unplanned.Count == g.Count() ? ReasonText(g.Key) : $"{ReasonText(g.Key)} ({g.Count()})");
+            sb.Append($"\n+{plan.Unplanned.Count} iş vaxtsız qaldı: {string.Join(", ", reasons)}");
+        }
+
+        return sb.ToString();
+    }
+
+    public static string ReasonText(UnplannedReason reason) => reason switch
+    {
+        UnplannedReason.DailyLimit => "limit",
+        UnplannedReason.NoTimeBeforeDeadline => "son tarixdən əvvəl vaxt yoxdur",
+        _ => "boş vaxt yoxdur"
+    };
+
+    public static string MorningBrief(TodayAgenda agenda, TimeZoneInfo tz, DayPlanView? plan = null)
     {
         if (agenda.Tasks.Count == 0)
             return "Sabahın xeyir ☀️ Bu gün üçün planlanmış iş yoxdur.";
@@ -193,6 +251,8 @@ public static class BotTexts
 
         foreach (var t in agenda.Tasks.Take(BriefTaskCount)) sb.Append('\n').Append(ListItem(agenda, t, tz));
         if (agenda.Tasks.Count > BriefTaskCount) sb.Append($"\n+{agenda.Tasks.Count - BriefTaskCount} daha");
+
+        if (plan is not null) sb.Append("\n\n").Append(Plan(plan, tz));
 
         sb.Append("\n\n/indi — nədən başlayım?");
         return sb.ToString();

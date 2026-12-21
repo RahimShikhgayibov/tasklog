@@ -2,7 +2,7 @@ import { useMemo, useState, type FormEvent } from "react";
 import { useCategories, useTaskMutations } from "../api/hooks";
 import type { CreateTaskInput } from "../api/types";
 import { formatDue } from "../lib/dates";
-import { priorityLabel, recurrenceLabel } from "../lib/labels";
+import { kindLabel, priorityLabel, recurrenceLabel } from "../lib/labels";
 import { parseQuickAdd } from "../lib/quickAdd";
 import { PlusIcon } from "./Icons";
 
@@ -32,6 +32,8 @@ export function QuickAdd({ defaults, onCreated }: Props) {
         categoryId: parsed.categoryId ?? defaults?.categoryId ?? null,
         dueAt: parsed.dueAt?.toISOString() ?? defaults?.dueAt ?? null,
         recurrence: parsed.recurrence ?? defaults?.recurrence,
+        kind: parsed.kind ?? defaults?.kind,
+        estimateMinutes: parsed.estimateMinutes ?? defaults?.estimateMinutes,
       },
       {
         onSuccess: (task) => {
@@ -43,7 +45,13 @@ export function QuickAdd({ defaults, onCreated }: Props) {
   };
 
   const hasHints =
-    parsed.priority || parsed.dueAt || category || parsed.tags.length > 0 || parsed.recurrence;
+    parsed.priority ||
+    parsed.dueAt ||
+    category ||
+    parsed.tags.length > 0 ||
+    parsed.recurrence ||
+    parsed.kind ||
+    parsed.estimateMinutes;
 
   return (
     <form className="card quick-add" onSubmit={submit}>
@@ -55,7 +63,7 @@ export function QuickAdd({ defaults, onCreated }: Props) {
         <input
           id="quick-add"
           className="bare-input grow"
-          placeholder="Tapşırıq yaz… məs: Hesabat hazırla sabah 15:00 #iş !yüksək @İş"
+          placeholder="Tapşırıq yaz… məs: Hesabat hazırla sabah 15:00 #iş !yüksək @İş ~dərin ~2saat"
           value={text}
           onChange={(e) => setText(e.target.value)}
           autoComplete="off"
@@ -76,6 +84,8 @@ export function QuickAdd({ defaults, onCreated }: Props) {
             </span>
           ) : null}
           {parsed.recurrence ? <span className="chip-static">{recurrenceLabel(parsed.recurrence)}</span> : null}
+          {parsed.kind ? <span className="chip-static">{kindLabel(parsed.kind)}</span> : null}
+          {parsed.estimateMinutes ? <span className="chip-static">~{parsed.estimateMinutes} dəq</span> : null}
           {parsed.tags.map((t) => (
             <span key={t} className="chip-static tag-text">
               #{t}
@@ -85,7 +95,7 @@ export function QuickAdd({ defaults, onCreated }: Props) {
       ) : (
         <p className="quick-add-help">
           <code>#teq</code> <code>!yüksək</code> <code>@Kateqoriya</code> <code>sabah 15:00</code>{" "}
-          <code>20.11</code> <code>hər gün</code>
+          <code>20.11</code> <code>hər gün</code> <code>~dərin</code> <code>~45dəq</code>
         </p>
       )}
 

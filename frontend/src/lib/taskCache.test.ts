@@ -3,6 +3,7 @@ import type { Task, TaskCounts } from "../api/types";
 import {
   buildUpdateInput,
   isNoopPatch,
+  toUpdateInput,
   updateCachedTask,
   withCompleted,
   withPatch,
@@ -21,6 +22,10 @@ const task = (over: Partial<Task> = {}): Task => ({
   tags: [],
   recurrence: "None",
   seriesId: "t1",
+  kind: "Quick",
+  estimateMinutes: null,
+  plannedStart: null,
+  plannedEnd: null,
   subTasks: [
     { id: "s1", title: "Birinci", isDone: false, order: 0 },
     { id: "s2", title: "İkinci", isDone: false, order: 1 },
@@ -48,8 +53,33 @@ describe("buildUpdateInput", () => {
 
   it("sends every editable field", () => {
     expect(Object.keys(buildUpdateInput(task(), {})).sort()).toEqual(
-      ["categoryId", "description", "dueAt", "priority", "recurrence", "tags", "title"].sort(),
+      ["categoryId", "description", "dueAt", "estimateMinutes", "kind", "priority", "recurrence", "tags", "title"].sort(),
     );
+  });
+});
+
+describe("toUpdateInput", () => {
+  it("carries kind and estimate, so saving another field keeps them", () => {
+    const deep = task({ kind: "Deep", estimateMinutes: 120 });
+
+    expect(toUpdateInput(deep)).toMatchObject({ kind: "Deep", estimateMinutes: 120 });
+    expect(buildUpdateInput(deep, { priority: "High" })).toMatchObject({
+      priority: "High",
+      kind: "Deep",
+      estimateMinutes: 120,
+    });
+  });
+
+  it("leaves the planner's block out (the server owns it)", () => {
+    const planned = task({ plannedStart: "2026-12-17T06:00:00Z", plannedEnd: "2026-12-17T07:30:00Z" });
+
+    expect(toUpdateInput(planned)).not.toHaveProperty("plannedStart");
+    expect(toUpdateInput(planned)).not.toHaveProperty("plannedEnd");
+  });
+
+  it("a kind change is a real change", () => {
+    expect(isNoopPatch(task(), { kind: "Deep" })).toBe(false);
+    expect(isNoopPatch(task(), { kind: "Quick" })).toBe(true);
   });
 });
 

@@ -26,7 +26,17 @@ public sealed class ActivityLogInterceptor(TimeProvider clock) : SaveChangesInte
         nameof(TaskItem.UpdatedAt),
         nameof(TaskItem.IsCompleted),
         nameof(TaskItem.CompletedAt),
-        nameof(TaskItem.SeriesId)
+        nameof(TaskItem.SeriesId),
+        // The day planner rewrites these every morning; the history must not fill up with that.
+        nameof(TaskItem.PlannedStart),
+        nameof(TaskItem.PlannedEnd)
+    ];
+
+    /// <summary>Written by the day planner only: a change to just these is not a user edit, so UpdatedAt stays.</summary>
+    private static readonly HashSet<string> PlannerTaskFields =
+    [
+        nameof(TaskItem.PlannedStart),
+        nameof(TaskItem.PlannedEnd)
     ];
 
     // IsDone is handled as Completed/Reopened; reordering alone is not worth a history line.
@@ -102,7 +112,9 @@ public sealed class ActivityLogInterceptor(TimeProvider clock) : SaveChangesInte
         }
         else if (entry.State == EntityState.Modified)
         {
-            entry.Property(nameof(IHasTimestamps.UpdatedAt)).CurrentValue = now;
+            var planOnly = entry.Entity is TaskItem &&
+                           entry.Properties.Where(p => p.IsModified).All(p => PlannerTaskFields.Contains(p.Metadata.Name));
+            if (!planOnly) entry.Property(nameof(IHasTimestamps.UpdatedAt)).CurrentValue = now;
         }
     }
 

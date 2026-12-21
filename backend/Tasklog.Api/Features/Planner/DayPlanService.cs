@@ -1,0 +1,82 @@
+using Microsoft.EntityFrameworkCore;
+using Tasklog.Api.Common;
+using Tasklog.Api.Data;
+using Tasklog.Api.Domain;
+
+namespace Tasklog.Api.Features.Planner;
+
+/// <summary>A block with its task, for showing.</summary>
+public sealed record PlanEntry(TaskItem Task, DateTime StartUtc, DateTime EndUtc);
+
+public sealed record DayPlanView(
+    DateOnly Day,
+    IReadOnlyList<PlanEntry> Blocks,
+    IReadOnlyList<(TaskItem Task, UnplannedReason Reason)> Unplanned);
+
+/// <summary>
+/// Runs <see cref="DayPlanner"/> on the database: loads the open tasks,
+/// stores each block on its task (PlannedStart/PlannedEnd) and clears the
+/// blocks of tasks that no longer get one, including old days' blocks.
+/// Runs only when asked (08:30 and /plan): there is no periodic re-planning.
+/// </summary>
+public sealed class DayPlanService(AppDbContext db, IBusySource busy, PlannerOptions options)
+{
+    public async Task<DayPlanView> PlanDayAsync(DateTime nowUtc, TimeZoneInfo tz, CancellationToken ct)
+    {
+        var day = TimeZoneResolver.LocalDate(nowUtc, tz);
+        var endOfDay = TimeZoneResolver.StartOfDayUtc(day.AddDays(1), tz);
+
+        // Candidates, plus every task that still holds a block (to clear the stale ones).
+        var tasks = await db.Tasks
+            .Where(t => !t.IsCompleted && ((t.DueAt != null && t.DueAt < endOfDay) || t.PlannedStart != null))
+            .ToListAsync(ct);
+
+        var busyTimes = await busy.GetBusyAsync(day, tz, ct);
+
+        var plan = DayPlanner.Plan(new PlanInput(
+            day, nowUtc, tz,
+            tasks.Select(t => new PlanTask(t.Id, t.Kind, t.EstimateMinutes, t.Priority, t.DueAt, t.CreatedAt, t.PlannedStart, t.PlannedEnd)).ToList(),
+            busyTimes,
+            options));
+
+        var blocks = plan.Blocks.ToDictionary(b => b.TaskId);
+        foreach (var task in tasks)
+        {
+            if (blocks.TryGetValue(task.Id, out var block))
+            {
+                task.PlannedStart = block.StartUtc;
+                task.PlannedEnd = block.EndUtc;
+            }
+            else
+            {
+                task.PlannedStart = null;
+                task.PlannedEnd = null;
+            }
+        }
+
+        await db.SaveChangesAsync(ct); // bookkeeping only: no history entries, UpdatedAt untouched
+
+        var byId = tasks.ToDictionary(t => t.Id);
+        return new DayPlanView(
+            day,
+            plan.Blocks.Select(b => new PlanEntry(byId[b.TaskId], b.StartUtc, b.EndUtc)).ToList(),
+            plan.Unplanned.Select(u => (byId[u.TaskId], u.Reason)).ToList());
+    }
+
+    /// <summary>
+    /// For /indi: the block running at <paramref name="nowUtc"/>, else the next
+    /// one today. Reads the stored plan; does not plan.
+    /// </summary>
+    public async Task<(PlanEntry Entry, bool IsCurrent)?> CurrentOrNextAsync(DateTime nowUtc, TimeZoneInfo tz, CancellationToken ct)
+    {
+        var endOfDay = TimeZoneResolver.StartOfDayUtc(TimeZoneResolver.LocalDate(nowUtc, tz).AddDays(1), tz);
+
+        var task = await db.Tasks.AsNoTracking()
+            .Where(t => !t.IsCompleted && t.PlannedStart != null && t.PlannedEnd > nowUtc && t.PlannedStart < endOfDay)
+            .OrderBy(t => t.PlannedStart)
+            .FirstOrDefaultAsync(ct);
+
+        if (task is null) return null;
+        return (new PlanEntry(task, task.PlannedStart!.Value, task.PlannedEnd!.Value), task.PlannedStart <= nowUtc);
+    }
+}

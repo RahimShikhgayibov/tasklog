@@ -62,6 +62,24 @@ export function formatLongDate(d: Date): string {
   return capitalize(format(d, "EEEE, d MMMM yyyy", { locale: az }));
 }
 
+/** "10:00–11:30": a planned block in local time. */
+export function formatTimeRange(startIso: string, endIso: string): string {
+  return `${formatTime(new Date(startIso))}–${formatTime(new Date(endIso))}`;
+}
+
+/**
+ * Today's planned block as "10:00–11:30", or null. A block from another day
+ * is left out: it stays stored until the next planning clears it.
+ */
+export function todayPlanRange(
+  t: { plannedStart: string | null; plannedEnd: string | null },
+  now = new Date(),
+): string | null {
+  if (!t.plannedStart || !t.plannedEnd) return null;
+  if (!isSameDay(new Date(t.plannedStart), now)) return null;
+  return formatTimeRange(t.plannedStart, t.plannedEnd);
+}
+
 export function formatDateTime(iso: string): string {
   const d = new Date(iso);
   return isEndOfDay(d) ? format(d, "d MMM yyyy", { locale: az }) : format(d, "d MMM yyyy, HH:mm", { locale: az });

@@ -3,6 +3,8 @@
 
 export type Priority = "Low" | "Medium" | "High";
 export type Recurrence = "None" | "Daily" | "Weekdays" | "Weekly" | "Monthly";
+/** ⚡ Vacib iş / 🎯 Dərin fokus — how the day planner treats a task. */
+export type TaskKind = "Quick" | "Deep";
 export type ActivityAction = "Created" | "Updated" | "Completed" | "Reopened" | "Deleted";
 export type ActivityEntityType = "Task" | "SubTask";
 
@@ -28,6 +30,12 @@ export interface Task {
   subTasks: SubTask[];
   createdAt: string;
   updatedAt: string;
+  kind: TaskKind;
+  /** Minutes, 5–480; null = the kind's default (🎯 90, ⚡ 30). */
+  estimateMinutes: number | null;
+  /** The day planner's block (UTC); set only by the planner (Telegram /plan, 08:30). */
+  plannedStart: string | null;
+  plannedEnd: string | null;
 }
 
 export interface CreateTaskInput {
@@ -39,6 +47,8 @@ export interface CreateTaskInput {
   tags?: string[];
   recurrence?: Recurrence;
   subTasks?: string[];
+  kind?: TaskKind;
+  estimateMinutes?: number | null;
 }
 
 export interface UpdateTaskInput {
@@ -49,6 +59,9 @@ export interface UpdateTaskInput {
   categoryId: string | null;
   tags: string[];
   recurrence: Recurrence;
+  kind: TaskKind;
+  /** null is sent as "leave as is" (the server keeps the current value). */
+  estimateMinutes: number | null;
 }
 
 export interface CompleteTaskResult {
