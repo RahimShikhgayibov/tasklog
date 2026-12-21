@@ -78,6 +78,7 @@ public static class CalendarEndpoints
         CalendarOAuthState states,
         IGoogleCalendarClient google,
         CalendarAccess access,
+        TodayBlocks todayBlocks,
         AppDbContext db,
         TimeProvider clock,
         ILogger<CalendarAccess> log,
@@ -117,6 +118,7 @@ public static class CalendarEndpoints
         row.LastErrorNotifiedAt = null;
         await db.SaveChangesAsync(ct);
         access.Connected(tokens.RefreshToken, tokens.AccessToken, tokens.ExpiresInSeconds);
+        todayBlocks.Forget(); // not kept up to date while disconnected: read again at the first check
         log.LogInformation("Google Calendar connected");
 
         await CalendarAccess.TellAsync(http.RequestServices, db, "✅ Google Calendar qoşuldu", ct);
@@ -148,7 +150,8 @@ public static class CalendarEndpoints
     }
 
     private static async Task<IResult> DisconnectAsync(
-        AppDbContext db, CalendarAccess access, IGoogleCalendarClient google, ILogger<CalendarAccess> log, CancellationToken ct)
+        AppDbContext db, CalendarAccess access, TodayBlocks todayBlocks, IGoogleCalendarClient google, ILogger<CalendarAccess> log,
+        CancellationToken ct)
     {
         var row = await db.CalendarConnections.SingleAsync(c => c.Id == CalendarConnection.SingletonId, ct);
         var protectedToken = row.ProtectedRefreshToken;
@@ -159,6 +162,7 @@ public static class CalendarEndpoints
         row.LastErrorNotifiedAt = null;
         await db.SaveChangesAsync(ct);
         access.Disconnected();
+        todayBlocks.Forget();
         log.LogInformation("Google Calendar disconnected");
 
         // Best effort: the token is gone here either way.

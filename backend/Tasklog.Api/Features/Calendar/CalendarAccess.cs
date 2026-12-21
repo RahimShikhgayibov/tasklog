@@ -101,6 +101,13 @@ public sealed class CalendarAccess(
         }
     }
 
+    /// <summary>For tests: forget what was read, as after a restart.</summary>
+    internal void ForgetLoaded()
+    {
+        _loaded = false;
+        _accessToken = null;
+    }
+
     /// <summary>An API call answered 401: the cached access token is no good, get a new one next time.</summary>
     public void DropAccessToken() => _accessToken = null;
 

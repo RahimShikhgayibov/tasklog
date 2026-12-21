@@ -19,6 +19,7 @@ public static class CalendarSetup
         services.AddScoped<GoogleCalendarReader>();
         services.AddScoped<CalendarSync>();
         services.AddSingleton<TodayBlocks>();
+        services.AddHostedService<CalendarConflictWatcher>(); // also logs configuration problems at startup
 
         // The planner's busy time: Google when configured, else an empty day (and no Google call).
         services.AddScoped<IBusySource>(sp => sp.GetRequiredService<GoogleCalendarSettings>().IsEnabled

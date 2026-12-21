@@ -29,7 +29,15 @@ public sealed class CalendarApp : BotApp
     {
         services.RemoveAll<IGoogleCalendarClient>();
         services.AddSingleton<IGoogleCalendarClient>(Google);
+
+        // Like the bot's scheduler: it would react to the shared fake clock. Tests run their own (Watcher()).
+        foreach (var d in services.Where(d => d.ServiceType == typeof(Microsoft.Extensions.Hosting.IHostedService) &&
+                                              d.ImplementationType == typeof(CalendarConflictWatcher)).ToList())
+            services.Remove(d);
     }
+
+    /// <summary>A conflict watcher on the app's services, driven by the test (not started).</summary>
+    public CalendarConflictWatcher Watcher() => ActivatorUtilities.CreateInstance<CalendarConflictWatcher>(Factory.Services);
 
     /// <summary>A client that does not follow redirects (to look at them), not logged in.</summary>
     public HttpClient NoRedirects()
