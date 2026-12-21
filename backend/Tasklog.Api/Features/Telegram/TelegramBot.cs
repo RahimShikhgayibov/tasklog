@@ -258,7 +258,7 @@ public sealed class TelegramBot(
             return new ButtonResult("Artıq tamamlanıb.", $"✅ Artıq tamamlanıb: {title}");
 
         var due = BotTexts.TomorrowSameTime(task.DueAt, Now, Tz);
-        await tasks.SetDueAsync(id, due, ct);
+        await tasks.SetDueAsync(id, due, Tz, ct);
         return new ButtonResult("Sabaha keçdi ⏭️", $"⏭️ Sabaha keçdi: {title} · {BotTexts.Due(due, Now, Tz)}");
     }
 
@@ -268,7 +268,7 @@ public sealed class TelegramBot(
         var current = await tasks.FindAsync(id, ct);
         if (current is null) return Gone();
 
-        var task = await tasks.SetKindAsync(id, current.Kind == TaskKind.Deep ? TaskKind.Quick : TaskKind.Deep, ct);
+        var task = await tasks.SetKindAsync(id, current.Kind == TaskKind.Deep ? TaskKind.Quick : TaskKind.Deep, Tz, ct);
         if (task is null) return Gone();
 
         var category = task.CategoryId is { } catId
@@ -301,7 +301,7 @@ public sealed class TelegramBot(
 
         var target = day.AddDays(1);
         foreach (var t in agenda.Tasks)
-            await tasks.SetDueAsync(t.Id, BotTexts.SameTimeOn(target, t.DueAt, Tz), ct);
+            await tasks.SetDueAsync(t.Id, BotTexts.SameTimeOn(target, t.DueAt, Tz), Tz, ct);
 
         var sb = new StringBuilder($"🌙 <b>{agenda.Tasks.Count} iş</b> {BotTexts.MovedTo(target, Now, Tz)} keçirildi:");
         foreach (var t in agenda.Tasks.Take(BotTexts.MaxListButtons))

@@ -150,7 +150,8 @@ public static class TaskEndpoints
             : Results.Created($"/api/tasks/{task.Id}", task.ToDto());
     }
 
-    private static async Task<IResult> UpdateTask(Guid id, UpdateTaskRequest req, AppDbContext db, CancellationToken ct)
+    private static async Task<IResult> UpdateTask(
+        Guid id, UpdateTaskRequest req, AppDbContext db, TaskOperations ops, HttpContext http, CancellationToken ct)
     {
         var task = await db.Tasks.Include(t => t.SubTasks).FirstOrDefaultAsync(t => t.Id == id, ct);
         if (task is null) return Results.NotFound();
@@ -175,7 +176,9 @@ public static class TaskEndpoints
         var tags = TaskMapping.NormalizeTags(req.Tags);
         if (!tags.SequenceEqual(task.Tags)) task.Tags = tags;
 
-        await db.SaveChangesAsync(ct); // the interceptor writes the diff to the history
+        // The interceptor writes the diff to the history; a new kind, estimate
+        // or deadline also drops the task's block (see TaskOperations.SaveAsync).
+        await ops.SaveAsync(task, TimeZoneResolver.Resolve(http), ct);
         return Results.Ok(task.ToDto());
     }
 
