@@ -3,13 +3,15 @@ import { useParams, useSearchParams } from "react-router";
 import type { TaskQuery } from "../api/client";
 import { useCategories, useTaskMutations, useTasks } from "../api/hooks";
 import type { Category, Task } from "../api/types";
-import { SearchIcon } from "../components/Icons";
+import { BottomSheet } from "../components/BottomSheet";
+import { PlusIcon, SearchIcon } from "../components/Icons";
 import { OverdueBar } from "../components/OverdueBar";
 import { QuickAdd } from "../components/QuickAdd";
 import { TaskDetail } from "../components/TaskDetail";
 import { TaskRow } from "../components/TaskRow";
 import { formatDayHeading, formatLongDate, todayRange, toDateKey } from "../lib/dates";
 import { groupToday, moveDue, todaySummary, type TodayGroups } from "../lib/today";
+import { usePhone } from "../lib/usePhone";
 
 export type TaskView = "today" | "upcoming" | "all" | "completed" | "category";
 
@@ -26,6 +28,9 @@ export function TasksPage({ view }: { view: TaskView }) {
   const { id: categoryId } = useParams();
   const [params, setParams] = useSearchParams();
   const selectedId = params.get("task");
+  const phone = usePhone();
+  const [adding, setAdding] = useState(false); // the phone's quick add sheet
+  const addInput = useRef<HTMLInputElement>(null);
   const tag = params.get("tag") ?? undefined;
 
   const [filter, setFilter] = useState<Filter>("all");
@@ -121,6 +126,13 @@ export function TasksPage({ view }: { view: TaskView }) {
 
   const heading = headingFor(view, category);
 
+  const canAdd = view !== "completed";
+  const newTaskDefaults = {
+    categoryId: view === "category" ? categoryId : undefined,
+    // On "Today", a line without a date still lands in today.
+    dueAt: view === "today" ? new Date(end.getTime() - 59_999).toISOString() : undefined,
+  };
+
   return (
     <div className="page">
       <header className="page-header">
@@ -137,16 +149,7 @@ export function TasksPage({ view }: { view: TaskView }) {
 
       <div className="split">
         <section className="list-col" aria-label="Tapşırıq siyahısı">
-          {view !== "completed" ? (
-            <QuickAdd
-              defaults={{
-                categoryId: view === "category" ? categoryId : undefined,
-                // On "Today", a line without a date still lands in today.
-                dueAt: view === "today" ? new Date(end.getTime() - 59_999).toISOString() : undefined,
-              }}
-              onCreated={(id) => select(id)}
-            />
-          ) : null}
+          {canAdd && !phone ? <QuickAdd defaults={newTaskDefaults} onCreated={(id) => select(id)} /> : null}
 
           {view !== "today" || tag ? (
             <div className="chips" role="group" aria-label="Filtr">
@@ -200,6 +203,17 @@ export function TasksPage({ view }: { view: TaskView }) {
 
         {selectedId ? <TaskDetail taskId={selectedId} onClose={() => select(null)} /> : null}
       </div>
+
+      {canAdd && phone ? (
+        <button type="button" className="fab" aria-label="Tapşırıq əlavə et" aria-haspopup="dialog" onClick={() => setAdding(true)}>
+          <PlusIcon size={24} />
+        </button>
+      ) : null}
+      {canAdd && phone && adding ? (
+        <BottomSheet label="Tapşırıq əlavə et" onClose={() => setAdding(false)} initialFocus={addInput}>
+          <QuickAdd defaults={newTaskDefaults} onCreated={() => setAdding(false)} inSheet inputRef={addInput} />
+        </BottomSheet>
+      ) : null}
     </div>
   );
 }
@@ -339,10 +353,11 @@ function TaskSection({
 }
 
 function EmptyState() {
+  const phone = usePhone();
   return (
     <div className="empty">
       <p className="strong">Burada tapşırıq yoxdur.</p>
-      <p className="muted small">Yuxarıdakı sətirdən yenisini əlavə et.</p>
+      <p className="muted small">{phone ? "“+” düyməsi ilə" : "Yuxarıdakı sətirdən"} yenisini əlavə et.</p>
     </div>
   );
 }
