@@ -330,6 +330,16 @@ a { color: var(--accent-ink); }
   position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
 }
 
+/* While the list loads: a box and a line where the checkbox and the title will be. */
+.skeleton-row {
+  height: 48px;
+  background:
+    linear-gradient(var(--track) 0 0) 16px 50% / 20px 20px no-repeat,
+    linear-gradient(var(--track) 0 0) 48px 50% / 55% 12px no-repeat;
+}
+.skeleton-row:nth-of-type(even) { background-size: 20px 20px, 35% 12px; }
+.skeleton-row + .skeleton-row { border-top: 1px solid var(--line-soft); }
+
 /* ---------- overdue bar ("Bu gün") ---------- */
 .overdue-bar {
   display: flex; align-items: center; gap: 10px; width: 100%; min-height: 52px; padding: 7px 8px 7px 16px; font-size: 14px;
@@ -459,6 +469,8 @@ button.overdue-bar { padding-right: 16px; cursor: pointer; }
   .eyebrow { font-size: 12px; }
   .page-title { font-size: 26px; }
   .search { width: 100%; }
+
+  .skeleton-row { height: 60px; }
 
   /* Task row: the title on its own line, everything else under it. */
   .task-row { align-items: flex-start; min-height: 60px; padding: 4px 16px 4px 4px; }

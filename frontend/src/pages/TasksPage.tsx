@@ -184,7 +184,7 @@ export function TasksPage({ view }: { view: TaskView }) {
 
           {today ? <OverdueBar tasks={today.overdue} onMove={moveOverdue} onOpen={(t) => select(t.id)} /> : null}
 
-          {main.isLoading ? <p className="muted">Yüklənir…</p> : null}
+          {loading ? <TaskListSkeleton /> : null}
           {main.error ? <ErrorBox message={main.error.message} /> : null}
           {saveError ? (
             <p className="form-error" role="alert">
@@ -192,8 +192,8 @@ export function TasksPage({ view }: { view: TaskView }) {
             </p>
           ) : null}
 
-          {today ? (
-            <TodayList groups={today} rowProps={rowProps} loaded={!loading && !main.error} />
+          {loading ? null : today ? (
+            <TodayList groups={today} rowProps={rowProps} loaded={!main.error} />
           ) : view === "upcoming" || view === "completed" ? (
             <GroupedByDay tasks={tasks} by={view === "completed" ? "completedAt" : "dueAt"} rowProps={rowProps} />
           ) : (
@@ -354,6 +354,17 @@ function TaskSection({
         </div>
       ) : null}
       {tasks.length === 0 && empty ? <EmptyState /> : null}
+    </div>
+  );
+}
+
+function TaskListSkeleton() {
+  return (
+    <div className="task-list" role="status">
+      <span className="sr-only">Yüklənir…</span>
+      {Array.from({ length: 6 }, (_, i) => (
+        <div key={i} className="skeleton-row" />
+      ))}
     </div>
   );
 }
