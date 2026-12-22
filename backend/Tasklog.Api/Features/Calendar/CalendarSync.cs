@@ -26,6 +26,7 @@ public sealed class CalendarSync(
 {
     public const string DeepColor = "9";  // blueberry
     public const string QuickColor = "5"; // banana
+    public const string NormalColor = "8"; // graphite
     public const string DonePrefix = "✅ ";
     private const string Cancelled = "cancelled";
 
@@ -186,8 +187,8 @@ public sealed class CalendarSync(
 
     private GoogleEventWrite ToWrite(TaskItem task, DateTime startUtc, DateTime endUtc, bool done) => new(
         task.Id,
-        (done ? DonePrefix : "") + (task.Kind == TaskKind.Deep ? "🎯 " : "⚡ ") + task.Title,
-        task.Kind == TaskKind.Deep ? DeepColor : QuickColor,
+        (done ? DonePrefix : "") + Telegram.BotTexts.KindPrefix(task.Kind) + task.Title,
+        task.Kind switch { TaskKind.Deep => DeepColor, TaskKind.Normal => NormalColor, _ => QuickColor },
         settings.PublicUrl + "/",
         startUtc,
         endUtc);

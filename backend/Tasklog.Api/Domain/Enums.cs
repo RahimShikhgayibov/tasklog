@@ -19,14 +19,20 @@ public enum Recurrence
     Monthly = 4
 }
 
-/// <summary>How the day planner treats a task. UI: ⚡ Vacib iş / 🎯 Dərin fokus.</summary>
+/// <summary>How the day planner treats a task. UI: Vacib iş / Dərin fokus / Adi.</summary>
 public enum TaskKind
 {
     /// <summary>A short must-do (a call, the bank, a form). Default 30 minutes.</summary>
     Quick = 0,
 
     /// <summary>Focused work that needs a long quiet block. Default 90 minutes.</summary>
-    Deep = 1
+    Deep = 1,
+
+    /// <summary>
+    /// Everything else. Default 30 minutes. Never put into the plan
+    /// automatically: only the user does that ("Plana qoy").
+    /// </summary>
+    Normal = 2
 }
 
 public enum ActivityAction

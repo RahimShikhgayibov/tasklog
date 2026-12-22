@@ -3,7 +3,11 @@ using Tasklog.Api.Domain;
 namespace Tasklog.Api.Features.Calendar;
 
 /// <summary>A plan block as the conflict check needs it.</summary>
-public sealed record TodayBlock(Guid TaskId, string Title, TaskKind Kind, DateTime StartUtc, DateTime EndUtc);
+public sealed record TodayBlock(Guid TaskId, string Title, TaskKind Kind, DateTime StartUtc, DateTime EndUtc)
+{
+    /// <summary>May the conflict check move it? Not an Adi task's block: the user put it there.</summary>
+    public bool Movable => Kind != TaskKind.Normal;
+}
 
 /// <summary>
 /// Today's plan blocks, in memory. Refreshed by every calendar sync (after each

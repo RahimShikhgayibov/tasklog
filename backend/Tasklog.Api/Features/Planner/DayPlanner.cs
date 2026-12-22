@@ -57,6 +57,10 @@ public sealed record DayPlan(IReadOnlyList<PlannedBlock> Blocks, IReadOnlyList<U
 /// before its task's deadline when the deadline has a clock time (not 23:59)
 /// and is still ahead.
 ///
+/// An Adi task (<see cref="TaskKind.Normal"/>) is never a candidate. One that
+/// has a block today got it from the user: the block stays exactly where it
+/// is, and the others are planned around it.
+///
 /// Stability: re-planning during the day leaves alone the blocks that have
 /// started and the future ones still valid (no clash, within the limit,
 /// before the deadline); only tasks without a block, or whose block clashes,
@@ -82,11 +86,13 @@ public static class DayPlanner
         bool HasBlockToday(PlanTask t) =>
             t.PlannedStartUtc is { } s && t.PlannedEndUtc is { } e && s >= dayStart && s < dayEnd && e > s;
 
-        // Placing one task: the others' blocks are fixed, whatever their state.
-        bool Pinned(PlanTask t) => input.OnlyTaskId is { } only && t.Id != only && HasBlockToday(t);
+        // Fixed, whatever their state: an Adi task's block (the user put it there),
+        // and, when one task is placed, all the others' blocks.
+        bool Pinned(PlanTask t) =>
+            HasBlockToday(t) && (t.Kind == TaskKind.Normal || (input.OnlyTaskId is { } only && t.Id != only));
 
         bool IsCandidate(PlanTask t) =>
-            t.DueUtc is { } due && due < dayEnd && (input.OnlyTaskId is not { } only || t.Id == only);
+            t.Kind != TaskKind.Normal && t.DueUtc is { } due && due < dayEnd && (input.OnlyTaskId is not { } only || t.Id == only);
 
         var ranked = input.Tasks
             .Where(t => Pinned(t) || IsCandidate(t))
@@ -102,7 +108,7 @@ public static class DayPlanner
 
         // ---- 1. Who gets a block at all. Started (and pinned) blocks stay and count first.
         var unplanned = new List<UnplannedTask>();
-        var used = new Dictionary<TaskKind, int> { [TaskKind.Deep] = 0, [TaskKind.Quick] = 0 };
+        var used = Enum.GetValues<TaskKind>().ToDictionary(k => k, _ => 0);
         var selected = new HashSet<Guid>();
 
         foreach (var t in ranked.Where(Kept))

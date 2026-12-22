@@ -38,7 +38,7 @@ public class TaskItem : IHasTimestamps
 
     public TaskKind Kind { get; set; } = TaskKind.Quick;
 
-    /// <summary>Minutes, 5–480. Null = the kind's default (Deep 90, Quick 30).</summary>
+    /// <summary>Minutes, 5–480. Null = the kind's default (Deep 90, Quick 30, Normal 30).</summary>
     public int? EstimateMinutes { get; set; }
 
     /// <summary>

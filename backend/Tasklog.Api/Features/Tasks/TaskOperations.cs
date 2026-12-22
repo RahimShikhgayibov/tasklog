@@ -126,7 +126,7 @@ public sealed class TaskOperations(
         return task;
     }
 
-    /// <summary>Changes the kind (⚡/🎯); logged in the history. Null when the task does not exist.</summary>
+    /// <summary>Changes the kind (the bot's ⚡/🎯 button); logged in the history. Null when the task does not exist.</summary>
     public async Task<TaskItem?> SetKindAsync(Guid id, TaskKind kind, TimeZoneInfo tz, CancellationToken ct)
     {
         var task = await FindAsync(id, ct);
@@ -192,9 +192,10 @@ public sealed class TaskOperations(
 
     private int Minutes(TaskKind kind, int? estimate) => estimate ?? planOptions.DefaultMinutes(kind);
 
-    /// <summary>The planner's rule for who can get a block today: open and due by the end of the day.</summary>
+    /// <summary>The planner's rule for who can get a block today: open, not Adi, and due by the end of the day.</summary>
     private static bool IsTodaysCandidate(TaskItem task, DateTime nowUtc, TimeZoneInfo tz) =>
         !task.IsCompleted
+        && task.Kind != TaskKind.Normal
         && task.DueAt is { } due
         && due < TimeZoneResolver.StartOfDayUtc(TimeZoneResolver.LocalDate(nowUtc, tz).AddDays(1), tz);
 
