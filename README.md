@@ -3,6 +3,7 @@
 Şəxsi to-do app. Funksiyalar:
 
 - prioritet və son tarix, kateqoriya və teqlər;
+- sahələr (Sağlamlıq, İdman, Təhsil): öz səhifəsi olan kateqoriyalar;
 - alt tapşırıqlar və təkrarlanan tapşırıqlar;
 - **avtomatik dəyişiklik tarixçəsi**;
 - gündəlik jurnal və statistika.
@@ -180,6 +181,13 @@ Tək istifadəçi və bir şifrə var (`Auth__Password`):
 ### Server oyananda
 Pulsuz server yatıbsa, oyanması bir dəqiqəyə qədər çəkir. 1.5 saniyə cavab gəlməsə, sayt **bu gün** sonuncu yüklənmiş "Bu gün" ekranını göstərir (`Server oyanır… son görünüş 10:38`). Baxmaq və işi tamamlamaq olur; tamamlama server oyananda göndərilir. O vaxta qədər `N dəyişiklik gözləyir` yazılır və səhifəni bağlayanda və ya yeniləyəndə brauzer xəbərdarlıq edir: gözləyən dəyişiklik yalnız yaddaşdadır, səhifə bağlansa itir. Qalan düymələr müvəqqəti söndürülür. Bu məlumat brauzerdə (`localStorage`) qalır, çıxış edəndə və ya giriş bitəndə silinir.
 
+### Sahələr
+Sahə öz səhifəsi olan kateqoriyadır: adı və rəngi kateqoriyadan gəlir, üstəlik ikonu var. İstənilən kateqoriyanı sahə etmək olar ("Sahə əlavə et"). "Sahə olmaqdan çıxar" yalnız sahəni götürür, kateqoriya və işlər qalır. Sahə olan kateqoriyanı silmək olmur, əvvəl sahə ləğv edilməlidir.
+
+İlk üç sahəni (Sağlamlıq, İdman, Təhsil) açılışda **bir dəfə** işləyən addım yaradır (`Data/DataSteps.cs`). İşlədiyi `DataSteps` cədvəlində qeyd olunur, ona görə sonra sahəni ləğv etsən və ya kateqoriyanın adını dəyişsən, restart onu geri qaytarmır.
+
+`1/5` kimi rəqəm: bu gün edilən / bu günün bütün işləri. Əvvəlki günlərdən qalan açıq işlər bura daxil deyil ("Bu gün" başlığındakı kimi).
+
 ### Vaxt zonaları
 
 - Bazada bütün tarixlər UTC-dir.
@@ -246,7 +254,7 @@ Məşğul vaxt Google Calendar-dan gəlir (`IBusySource`). Calendar qoşulmayıb
 |-------|-----|---------|
 | POST | `/api/auth/login`, `/api/auth/logout` · GET `/api/auth/me` | giriş |
 | GET | `/api/tasks?status=&categoryId=&tag=&priority=&search=&dueBefore=&dueAfter=&completedAfter=` | siyahı |
-| GET | `/api/tasks/counts?todayEnd=` | menyu sayğacları |
+| GET | `/api/tasks/counts?todayEnd=&todayStart=` | menyu sayğacları; `todayStart` ilə kateqoriya üzrə bu gün `{done, total}` də |
 | POST / PUT / DELETE | `/api/tasks`, `/api/tasks/{id}` | yarat / dəyiş / sil |
 | POST | `/api/plan` | bu günü planla |
 | POST | `/api/tasks/{id}/place` | "Plana qoy" (alınmasa 409 və mesaj) |
@@ -255,7 +263,8 @@ Məşğul vaxt Google Calendar-dan gəlir (`IBusySource`). Calendar qoşulmayıb
 | GET | `/api/planner/settings` | fokus pəncərəsi və növlərin default müddəti |
 | POST | `/api/tasks/{id}/complete`, `/api/tasks/{id}/reopen` | tamamla / yenidən aç |
 | POST / PATCH / DELETE | `/api/tasks/{id}/subtasks[/{subId}]` | alt tapşırıqlar |
-| GET / POST / PUT / DELETE | `/api/categories[/{id}]` | kateqoriyalar |
+| GET / POST / PUT / DELETE | `/api/categories[/{id}]` | kateqoriyalar (sahə olanı silmək 409) |
+| GET / POST / DELETE | `/api/areas[/{id}]` | sahələr; POST: `{categoryId, icon}` və ya `{name, color, icon}` |
 | GET | `/api/activity?taskId=&action=&cursor=&limit=` | tarixçə (cursor pagination) |
 | GET | `/api/activity/summary?from=&to=` · `/api/activity/export` | gün xülasəsi · CSV |
 | GET / PUT | `/api/journal`, `/api/journal/{yyyy-MM-dd}` | gündəlik jurnal |
@@ -272,15 +281,15 @@ Məşğul vaxt Google Calendar-dan gəlir (`IBusySource`). Calendar qoşulmayıb
 ```
 backend/Tasklog.Api/
   Domain/       entity-lər və enum-lar
-  Data/         AppDbContext, ActivityLogInterceptor, connection string
+  Data/         AppDbContext, ActivityLogInterceptor, DataSteps, connection string
   Common/       TimeZoneResolver, Validation
-  Features/     Auth, Tasks, Categories, Activity, Journal, Stats, Export, Telegram, Planner
+  Features/     Auth, Tasks, Categories, Areas, Activity, Journal, Stats, Export, Telegram, Planner
 backend/Tasklog.Api.Tests/   inteqrasiya + unit testlər
 frontend/src/
   api/          fetch client, tiplər, React Query hook-ları
   lib/          tarix formatları, etiketlər, quick-add parser
   components/   Sidebar, TaskRow, TaskDetail, QuickAdd, ikonlar
-  pages/        Login, Tasks, Log, Stats
+  pages/        Login, Tasks, Areas, Area, Log, Stats
 shared/quick-add-cases.json   hər iki quick-add parser-in ortaq test halları
 Dockerfile, render.yaml, docker-compose.yml, .github/workflows/ci.yml
 ```

@@ -7,6 +7,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Net.Http.Headers;
 using Tasklog.Api.Data;
 using Tasklog.Api.Features.Activity;
+using Tasklog.Api.Features.Areas;
 using Tasklog.Api.Features.Auth;
 using Tasklog.Api.Features.Calendar;
 using Tasklog.Api.Features.Categories;
@@ -164,7 +165,7 @@ if (app.Environment.IsDevelopment())
     app.MapOpenApi(); // /openapi/v1.json
 }
 
-// Apply migrations and seed default categories on startup.
+// Apply migrations, seed default categories and make the one-time data changes on startup.
 using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -173,6 +174,7 @@ using (var scope = app.Services.CreateScope())
             "No EF Core migrations found. Run once: dotnet ef migrations add InitialCreate");
     await db.Database.MigrateAsync();
     await CategoryEndpoints.SeedDefaultsAsync(db);
+    await DataSteps.AreasV1Async(db, scope.ServiceProvider.GetRequiredService<TimeProvider>(), app.Logger);
 }
 
 // Everything under /api needs a login, except the login endpoint itself.
@@ -181,6 +183,7 @@ api.MapAuthEndpoints();
 api.MapTaskEndpoints();
 api.MapPlannerEndpoints();
 api.MapCategoryEndpoints();
+api.MapAreaEndpoints();
 api.MapActivityEndpoints();
 api.MapJournalEndpoints();
 api.MapStatsEndpoints();

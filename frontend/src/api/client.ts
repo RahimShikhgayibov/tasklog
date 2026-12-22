@@ -3,9 +3,11 @@ import type {
   ActivityAction,
   ActivityPage,
   ActivitySummary,
+  Area,
   CalendarEvents,
   Category,
   CompleteTaskResult,
+  CreateAreaInput,
   CreateTaskInput,
   DayPlan,
   JournalEntry,
@@ -106,7 +108,7 @@ export const api = {
 
   tasks: {
     list: (q: TaskQuery) => request<Task[]>(`/tasks${qs({ ...q })}`),
-    counts: (todayEnd: string) => request<TaskCounts>(`/tasks/counts${qs({ todayEnd })}`),
+    counts: (day: { todayStart: string; todayEnd: string }) => request<TaskCounts>(`/tasks/counts${qs(day)}`),
     get: (id: string) => request<Task>(`/tasks/${id}`),
     create: (input: CreateTaskInput) => request<Task>("/tasks", { method: "POST", body: json(input) }),
     update: (id: string, input: UpdateTaskInput) =>
@@ -153,6 +155,13 @@ export const api = {
     update: (id: string, input: { name: string; color: string }) =>
       request<Category>(`/categories/${id}`, { method: "PUT", body: json(input) }),
     remove: (id: string) => request<void>(`/categories/${id}`, { method: "DELETE" }),
+  },
+
+  areas: {
+    list: () => request<Area[]>("/areas"),
+    create: (input: CreateAreaInput) => request<Area>("/areas", { method: "POST", body: json(input) }),
+    /** The category and its tasks stay. */
+    remove: (id: string) => request<void>(`/areas/${id}`, { method: "DELETE" }),
   },
 
   activity: {

@@ -5,6 +5,7 @@ using Microsoft.Extensions.Options;
 using Tasklog.Api.Common;
 using Tasklog.Api.Data;
 using Tasklog.Api.Features.Activity;
+using Tasklog.Api.Features.Areas;
 using Tasklog.Api.Features.Categories;
 using Tasklog.Api.Features.Journal;
 using Tasklog.Api.Features.Tasks;
@@ -16,6 +17,7 @@ public sealed record ExportDto(
     int Version,
     DateTime ExportedAt,
     IReadOnlyList<CategoryDto> Categories,
+    IReadOnlyList<AreaDto> Areas,
     IReadOnlyList<TaskDto> Tasks,
     IReadOnlyList<JournalDto> Journal,
     IReadOnlyList<ActivityDto> Activity);
@@ -68,6 +70,7 @@ public static class ExportEndpoints
             FormatVersion,
             now,
             categories,
+            await AreaEndpoints.ListAsync(db, ct),
             tasks.Select(t => t.ToDto()).ToList(),
             journal.Select(JournalEndpoints.ToDto).ToList(),
             activity.Select(ActivityEndpoints.ToDto).ToList());

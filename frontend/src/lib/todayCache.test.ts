@@ -2,7 +2,7 @@ import { MutationObserver, QueryClient } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { dropWaiting, openGate } from "../api/gate";
 import { keys, taskWriteOptions } from "../api/hooks";
-import type { CalendarEvents, Task } from "../api/types";
+import type { Area, CalendarEvents, Task } from "../api/types";
 import { readMeetings } from "./meetings";
 import { at, brokenStorage, fakeStorage, testTask } from "./testTask";
 import { clearTodayCache, keepToday, readTodayCache, saveTodayCache, todayQueries, type TodayCache } from "./todayCache";
@@ -67,6 +67,9 @@ describe("keepToday", () => {
     expect(readTodayCache(day)).toBeNull();
     await load(doneKey, []);
     expect(readTodayCache(day)?.data).toMatchObject({ open: [report], done: [] });
+    const sport = { id: "a", categoryId: "c", name: "İdman", color: "#4D7C0F", icon: "pulse", order: 1 };
+    await load(keys.areas, [sport]);
+    expect(readTodayCache(day)?.data.areas).toEqual([sport]);
     await load(keys.plannerSettings, { focusStart: "10:00" });
     expect(readTodayCache(day)?.data.settings).toEqual({ focusStart: "10:00" });
   });
@@ -107,6 +110,13 @@ describe("while the server wakes up", () => {
 
   const complete = () => new MutationObserver(qc, taskWriteOptions(qc).complete).mutate(report.id).catch(() => {});
   const shown = () => qc.getQueryData<Task[]>(openKey)![0]!;
+
+  it("the sidebar's areas are kept too", () => {
+    const areas: Area[] = [{ id: "a", categoryId: "c", name: "İdman", color: "#4D7C0F", icon: "pulse", order: 1 }];
+    saveTodayCache({ ...kept, data: { ...kept.data, areas } });
+    startWaking(qc, now);
+    expect(qc.getQueryData(keys.areas)).toEqual(areas);
+  });
 
   it("today's kept data is shown, and a tick is sent only when the server is up", async () => {
     saveTodayCache(kept);

@@ -63,6 +63,8 @@ public static partial class CategoryEndpoints
         {
             var category = await db.Categories.FindAsync(new object[] { id }, ct);
             if (category is null) return Results.NotFound();
+            if (await db.Areas.AnyAsync(a => a.CategoryId == id, ct))
+                return Problems.Conflict("Bu kateqoriya sahədir. Əvvəl sahəni ləğv et.");
 
             db.Categories.Remove(category);
             await db.SaveChangesAsync(ct);
@@ -72,7 +74,8 @@ public static partial class CategoryEndpoints
         return api;
     }
 
-    private static async Task<Validation> Validate(SaveCategoryRequest req, Guid? existingId, AppDbContext db, CancellationToken ct)
+    /// <summary>The rules of a category's name and color, for a new area too.</summary>
+    internal static async Task<Validation> Validate(SaveCategoryRequest req, Guid? existingId, AppDbContext db, CancellationToken ct)
     {
         var name = req.Name?.Trim() ?? "";
         var validation = new Validation()

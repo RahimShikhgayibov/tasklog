@@ -1,8 +1,11 @@
 import { useState, type FormEvent } from "react";
 import { NavLink } from "react-router";
-import { useCategories, useCategoryMutations, useLogout, useTaskCounts } from "../api/hooks";
-import { todayRange } from "../lib/dates";
+import { useAreas, useCategories, useCategoryMutations, useLogout, useTaskCounts } from "../api/hooks";
+import { areaCount, areaTone, plainCategories } from "../lib/areas";
 import { useOffWhileWaking } from "../lib/waking";
+import { AddArea } from "./AddArea";
+import { AreaIcon } from "./AreaIcon";
+import { ColorDots, nextColor } from "./ColorDots";
 import {
   CalendarIcon,
   ChartIcon,
@@ -15,14 +18,14 @@ import {
   SunIcon,
 } from "./Icons";
 
-const PALETTE = ["#3451D1", "#C2410C", "#0F766E", "#7C3AED", "#B7791F", "#BE185D"];
-
 const navClass = ({ isActive }: { isActive: boolean }) => (isActive ? "nav-link active" : "nav-link");
 
 export function Sidebar() {
-  const todayEnd = todayRange().end.toISOString();
-  const { data: counts } = useTaskCounts(todayEnd);
+  const { data: counts } = useTaskCounts(new Date());
   const { data: categories = [] } = useCategories();
+  const areas = useAreas();
+  // Not before it is known which of them are areas: they would jump away.
+  const plain = areas.isPending ? [] : plainCategories(categories, areas.data ?? []);
   const logout = useLogout();
 
   return (
@@ -57,15 +60,36 @@ export function Sidebar() {
       </div>
 
       <div className="nav-group">
+        <p className="nav-heading">SAHƏLƏR</p>
+        {areas.data?.map((a) => {
+          const { done, total } = areaCount(a, counts);
+          return (
+            <NavLink key={a.id} to={`/areas/${a.id}`} className={navClass} style={areaTone(a.color)}>
+              <span className="nav-area-icon">
+                <AreaIcon icon={a.icon} size={16} />
+              </span>
+              <span className="nav-label">{a.name}</span>
+              {total > 0 ? (
+                <span className="nav-count">
+                  {done}/{total}
+                </span>
+              ) : null}
+            </NavLink>
+          );
+        })}
+        <AddArea className="nav-link nav-button nav-add-area" />
+      </div>
+
+      <div className="nav-group">
         <p className="nav-heading">KATEQORİYALAR</p>
-        {categories.map((c) => (
+        {plain.map((c) => (
           <NavLink key={c.id} to={`/category/${c.id}`} className={navClass}>
             <span className="swatch" style={{ background: c.color }} />
             <span className="nav-label">{c.name}</span>
             {counts ? <span className="nav-count">{counts.byCategory[c.id] ?? 0}</span> : null}
           </NavLink>
         ))}
-        <AddCategory nextColor={PALETTE[categories.length % PALETTE.length] ?? "#3451D1"} />
+        <AddCategory firstColor={nextColor(categories.length)} />
       </div>
 
       <div className="nav-group">
@@ -90,10 +114,10 @@ export function Sidebar() {
   );
 }
 
-function AddCategory({ nextColor }: { nextColor: string }) {
+function AddCategory({ firstColor }: { firstColor: string }) {
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
-  const [color, setColor] = useState(nextColor);
+  const [color, setColor] = useState(firstColor);
   const { create } = useCategoryMutations();
   const off = useOffWhileWaking();
 
@@ -104,7 +128,7 @@ function AddCategory({ nextColor }: { nextColor: string }) {
         className="nav-link nav-button"
         {...off}
         onClick={() => {
-          setColor(nextColor);
+          setColor(firstColor);
           setOpen(true);
         }}
       >
@@ -142,20 +166,7 @@ function AddCategory({ nextColor }: { nextColor: string }) {
         onChange={(e) => setName(e.target.value)}
         onKeyDown={(e) => e.key === "Escape" && setOpen(false)}
       />
-      <div className="color-row" role="radiogroup" aria-label="Rəng">
-        {PALETTE.map((c) => (
-          <button
-            key={c}
-            type="button"
-            role="radio"
-            aria-checked={c === color}
-            aria-label={c}
-            className={c === color ? "color-dot selected" : "color-dot"}
-            style={{ background: c }}
-            onClick={() => setColor(c)}
-          />
-        ))}
-      </div>
+      <ColorDots value={color} onChange={setColor} />
       {create.error ? <p className="form-error">{create.error.message}</p> : null}
       <div className="row gap-8">
         <button type="submit" className="btn btn-dark btn-sm" disabled={create.isPending}>

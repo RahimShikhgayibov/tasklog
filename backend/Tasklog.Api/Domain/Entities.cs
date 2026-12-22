@@ -102,6 +102,34 @@ public class Category : IHasTimestamps
 }
 
 /// <summary>
+/// A category with a page of its own. Its name and color are the category's;
+/// taking the area away leaves the category and its tasks. Not in the history.
+/// </summary>
+public class Area : IHasTimestamps
+{
+    public static readonly string[] Icons = ["heart", "pulse", "book", "target", "bolt"];
+
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    public Guid CategoryId { get; set; }
+    public Category? Category { get; set; }
+
+    /// <summary>One of <see cref="Icons"/>.</summary>
+    public required string Icon { get; set; }
+
+    public int Order { get; set; }
+
+    public DateTime CreatedAt { get; set; }
+    public DateTime UpdatedAt { get; set; }
+}
+
+/// <summary>A one-time data change that has been made: see <see cref="Data.DataSteps"/>.</summary>
+public class DataStep
+{
+    public required string Name { get; set; }
+    public DateTime AppliedAt { get; set; }
+}
+
+/// <summary>
 /// One row of the automatic change history. Written only by
 /// <see cref="Data.ActivityLogInterceptor"/>, never by endpoints.
 /// No foreign key to the task on purpose: history must survive deletion.

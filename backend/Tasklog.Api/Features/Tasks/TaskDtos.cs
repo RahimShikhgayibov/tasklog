@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using Tasklog.Api.Domain;
 
 namespace Tasklog.Api.Features.Tasks;
@@ -63,12 +64,18 @@ public sealed record CreateSubTaskRequest(string Title);
 
 public sealed record UpdateSubTaskRequest(string? Title, bool? IsDone, int? Order);
 
+/// <summary>Today's tasks of a category: completed today, and those plus the open ones due today.</summary>
+public sealed record TodayCountDto(int Done, int Total);
+
 public sealed record TaskCountsDto(
     int Today,
     int Overdue,
     int Upcoming,
     int AllOpen,
-    IReadOnlyDictionary<Guid, int> ByCategory);
+    IReadOnlyDictionary<Guid, int> ByCategory,
+    // Only when asked for with todayStart.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyDictionary<Guid, TodayCountDto>? TodayByCategory = null);
 
 public static class TaskMapping
 {

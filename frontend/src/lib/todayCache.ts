@@ -1,7 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 import type { TaskQuery } from "../api/client";
 import { keys } from "../api/hooks";
-import type { CalendarEvents, Category, PlannerSettings, Task } from "../api/types";
+import type { Area, CalendarEvents, Category, PlannerSettings, Task } from "../api/types";
 import { todayRange, toDateKey } from "./dates";
 import { saveMeetings } from "./meetings";
 
@@ -16,6 +16,7 @@ export interface TodayData {
   /** Completed today. */
   done: Task[];
   categories?: Category[];
+  areas?: Area[];
   settings?: PlannerSettings;
   /** As the server answered; null = no Google Calendar there. */
   calendar?: CalendarEvents | null;
@@ -84,6 +85,7 @@ export function collectToday(qc: QueryClient, now: Date): TodayCache | null {
       open,
       done,
       categories: qc.getQueryData(keys.categories),
+      areas: qc.getQueryData(keys.areas),
       settings: qc.getQueryData(keys.plannerSettings),
       calendar: qc.getQueryData(keys.calendarEvents(day)),
     },
@@ -110,7 +112,8 @@ export function keepToday(qc: QueryClient, clock = () => new Date()): () => void
     }
 
     const isList = queryKey[0] === keys.tasks[0] && queryKey[1] === "list";
-    if (!isMeetings && !isList && queryKey[0] !== keys.categories[0] && queryKey[0] !== keys.plannerSettings[0]) return;
+    const others: unknown[] = [keys.categories[0], keys.areas[0], keys.plannerSettings[0]];
+    if (!isMeetings && !isList && !others.includes(queryKey[0])) return;
     const cache = collectToday(qc, now);
     if (cache) saveTodayCache(cache);
   });
@@ -124,6 +127,7 @@ export function showCached(qc: QueryClient, { savedAt, day, data }: TodayCache) 
   qc.setQueryData(keys.taskList(queries.done), data.done, at);
   for (const t of [...data.open, ...data.done]) qc.setQueryData(keys.task(t.id), t, at);
   if (data.categories) qc.setQueryData(keys.categories, data.categories, at);
+  if (data.areas) qc.setQueryData(keys.areas, data.areas, at);
   if (data.settings) qc.setQueryData(keys.plannerSettings, data.settings, at);
   if (data.calendar !== undefined) qc.setQueryData(keys.calendarEvents(day), data.calendar, at);
   void qc.invalidateQueries({ predicate: (q) => q.queryKey[0] !== keys.auth[0], refetchType: "none" });
