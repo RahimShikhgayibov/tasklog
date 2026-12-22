@@ -4,7 +4,9 @@
   "timeZone": "Asia/Baku",
   "categories": [
     { "id": "c-is", "name": "İş", "color": "#3451D1" },
-    { "id": "c-tehsil", "name": "Təhsil", "color": "#C2410C" }
+    { "id": "c-tehsil", "name": "Təhsil", "color": "#C2410C" },
+    { "id": "c-saglamliq", "name": "Sağlamlıq", "color": "#DB2777" },
+    { "id": "c-idman", "name": "İdman", "color": "#4D7C0F" }
   ],
   "cases": [
     {
@@ -21,6 +23,21 @@
       "name": "matches a category by name, case-insensitively with Azerbaijani İ",
       "input": "Code review @iş",
       "expected": { "title": "Code review", "tags": [], "category": "İş" }
+    },
+    {
+      "name": "@sağlamlıq in lower case",
+      "input": "Həkimə yazıl @sağlamlıq",
+      "expected": { "title": "Həkimə yazıl", "tags": [], "category": "Sağlamlıq" }
+    },
+    {
+      "name": "@İdman as it is written",
+      "input": "Qaçış @İdman",
+      "expected": { "title": "Qaçış", "tags": [], "category": "İdman" }
+    },
+    {
+      "name": "@idman with a small dotted i",
+      "input": "Qaçış @idman",
+      "expected": { "title": "Qaçış", "tags": [], "category": "İdman" }
     },
     {
       "name": "keeps an unknown @category in the title",

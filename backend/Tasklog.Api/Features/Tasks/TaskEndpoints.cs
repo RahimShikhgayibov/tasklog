@@ -120,9 +120,13 @@ public static class TaskEndpoints
         return Results.Ok(items.Select(t => t.ToDto()));
     }
 
-    /// <summary>Sidebar badges. todayEnd = end of the user's local day, in UTC.</summary>
+    /// <summary>
+    /// Sidebar badges. todayStart and todayEnd = the user's local day, in UTC.
+    /// With todayStart: also today's done/total per category, counted like the
+    /// heading of "Bu gün" (an open task from an earlier day is not in it).
+    /// </summary>
     private static async Task<IResult> GetCounts(
-        AppDbContext db, TimeProvider clock, DateTimeOffset todayEnd, CancellationToken ct)
+        AppDbContext db, TimeProvider clock, DateTimeOffset todayEnd, DateTimeOffset? todayStart, CancellationToken ct)
     {
         var now = clock.GetUtcNow().UtcDateTime;
         var end = todayEnd.UtcDateTime;
@@ -137,12 +141,32 @@ public static class TaskEndpoints
             .GroupBy(t => t.CategoryId!.Value)
             .ToDictionary(g => g.Key, g => g.Count());
 
+        Dictionary<Guid, TodayCountDto>? todayByCategory = null;
+        if (todayStart is { } dayStart)
+        {
+            var start = dayStart.UtcDateTime;
+            var done = await db.Tasks
+                .Where(t => t.IsCompleted && t.CompletedAt >= start && t.CategoryId != null)
+                .GroupBy(t => t.CategoryId!.Value)
+                .Select(g => new { g.Key, Count = g.Count() })
+                .ToDictionaryAsync(g => g.Key, g => g.Count, ct);
+            var openToday = open
+                .Where(t => t.CategoryId != null && t.DueAt >= start && t.DueAt <= end)
+                .GroupBy(t => t.CategoryId!.Value)
+                .ToDictionary(g => g.Key, g => g.Count());
+
+            todayByCategory = done.Keys.Union(openToday.Keys).ToDictionary(
+                id => id,
+                id => new TodayCountDto(done.GetValueOrDefault(id), done.GetValueOrDefault(id) + openToday.GetValueOrDefault(id)));
+        }
+
         return Results.Ok(new TaskCountsDto(
             Today: open.Count(t => t.DueAt != null && t.DueAt <= end),
             Overdue: open.Count(t => t.DueAt != null && t.DueAt < now),
             Upcoming: open.Count(t => t.DueAt != null && t.DueAt > end),
             AllOpen: open.Count,
-            ByCategory: byCategory));
+            ByCategory: byCategory,
+            TodayByCategory: todayByCategory));
     }
 
     private static async Task<IResult> GetTask(Guid id, AppDbContext db, CancellationToken ct)
@@ -213,9 +237,9 @@ public static class TaskEndpoints
         {
             null => Results.NotFound(),
             TaskOperations.PlaceOutcome.Placed => Results.Ok(result.Task.ToDto()),
-            TaskOperations.PlaceOutcome.Completed => Conflict("Bu iş artıq tamamlanıb"),
-            TaskOperations.PlaceOutcome.NotToday => Conflict("Bu iş bu günə aid deyil"),
-            _ => Conflict(
+            TaskOperations.PlaceOutcome.Completed => Problems.Conflict("Bu iş artıq tamamlanıb"),
+            TaskOperations.PlaceOutcome.NotToday => Problems.Conflict("Bu iş bu günə aid deyil"),
+            _ => Problems.Conflict(
                 result.Reason == UnplannedReason.NoTimeBeforeDeadline
                     ? "Bu gün son tarixdən əvvəl boş vaxt qalmayıb"
                     : "Bu gün boş vaxt qalmayıb",
@@ -253,8 +277,8 @@ public static class TaskEndpoints
         {
             null => Results.NotFound(),
             TaskOperations.PlaceOutcome.Placed => Results.Ok(result.Task.ToDto()),
-            TaskOperations.PlaceOutcome.Completed => Conflict("Bu iş artıq tamamlanıb"),
-            _ => Conflict("Bu iş bu günə aid deyil")
+            TaskOperations.PlaceOutcome.Completed => Problems.Conflict("Bu iş artıq tamamlanıb"),
+            _ => Problems.Conflict("Bu iş bu günə aid deyil")
         };
 
         static bool OnStep(DateTime t) => t.Ticks % TimeSpan.FromMinutes(5).Ticks == 0;
@@ -265,14 +289,8 @@ public static class TaskEndpoints
         {
             null => Results.NotFound(),
             { Task: { } task } => Results.Ok(task.ToDto()),
-            _ => Conflict("Bu işin planda vaxtı yoxdur")
+            _ => Problems.Conflict("Bu işin planda vaxtı yoxdur")
         };
-
-    /// <summary>409 with a message the web shows as it is; <paramref name="reason"/> is for code.</summary>
-    private static IResult Conflict(string message, string? reason = null) => Results.Problem(
-        title: message,
-        statusCode: StatusCodes.Status409Conflict,
-        extensions: reason is null ? null : new Dictionary<string, object?> { ["reason"] = reason });
 
     private static async Task<IResult> AddSubTask(Guid id, CreateSubTaskRequest req, AppDbContext db, CancellationToken ct)
     {
