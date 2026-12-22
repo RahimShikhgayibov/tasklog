@@ -22,7 +22,8 @@ public sealed record DayPlanView(
 /// Runs <see cref="DayPlanner"/> on the database: loads the open tasks,
 /// stores each block on its task (PlannedStart/PlannedEnd) and clears the
 /// blocks of tasks that no longer get one, including old days' blocks.
-/// Today's locked blocks are never moved or cleared.
+/// Today's locked blocks are never moved or cleared. A completed task keeps its
+/// block as a record of the day; it takes no time and does not count toward the limit.
 /// Runs only when asked (08:30, /plan and the web's "Planı yenilə"): there is no periodic re-planning.
 /// A change to one task's kind, estimate or deadline places only that task
 /// (<see cref="PlaceAsync"/>), and so does "Plana qoy" (<see cref="PlaceOnRequestAsync"/>).
@@ -86,16 +87,17 @@ public sealed class DayPlanService(AppDbContext db, IBusySource busy, PlannerOpt
     /// daily limit; tasks without a block are not placed. Sets the fields on
     /// the tracked <paramref name="task"/>; the caller saves.
     /// </summary>
-    public async Task PlaceAsync(TaskItem task, DateTime nowUtc, TimeZoneInfo tz, CancellationToken ct)
+    /// <param name="hadBlock">The task had a block of this kind today, just cleared: the limit cannot take its place.</param>
+    public async Task PlaceAsync(TaskItem task, bool hadBlock, DateTime nowUtc, TimeZoneInfo tz, CancellationToken ct)
     {
-        var (block, _) = await FindPlaceAsync(ToPlanTask(task), onRequest: false, nowUtc, tz, ct);
+        var (block, _) = await FindPlaceAsync(ToPlanTask(task), onRequest: false, hadBlock, nowUtc, tz, ct);
         task.PlannedStart = block?.StartUtc;
         task.PlannedEnd = block?.EndUtc;
     }
 
     /// <summary>
-    /// "Plana qoy": the nearest free time today for this one task, whatever its
-    /// kind and past the daily limit. Meetings, the other blocks, the time gone
+    /// "Plana qoy": a place today for this one task, whatever its kind and past
+    /// the daily limit, in its kind's windows like the automatic plan. Meetings, the other blocks, the time gone
     /// by and the deadline <paramref name="dueUtc"/> still count. Sets the block
     /// and the deadline on the tracked <paramref name="task"/> (the caller
     /// saves) and returns null, or changes nothing and returns why there is no room.
@@ -104,7 +106,7 @@ public sealed class DayPlanService(AppDbContext db, IBusySource busy, PlannerOpt
         TaskItem task, DateTime dueUtc, DateTime nowUtc, TimeZoneInfo tz, CancellationToken ct)
     {
         var wanted = ToPlanTask(task) with { DueUtc = dueUtc, PlannedStartUtc = null, PlannedEndUtc = null, Locked = false };
-        var (block, reason) = await FindPlaceAsync(wanted, onRequest: true, nowUtc, tz, ct);
+        var (block, reason) = await FindPlaceAsync(wanted, onRequest: true, hadBlock: false, nowUtc, tz, ct);
         if (block is null) return reason ?? UnplannedReason.NoFreeTime;
 
         task.DueAt = dueUtc;
@@ -114,7 +116,7 @@ public sealed class DayPlanService(AppDbContext db, IBusySource busy, PlannerOpt
     }
 
     private async Task<(PlannedBlock? Block, UnplannedReason? Reason)> FindPlaceAsync(
-        PlanTask task, bool onRequest, DateTime nowUtc, TimeZoneInfo tz, CancellationToken ct)
+        PlanTask task, bool onRequest, bool hadBlock, DateTime nowUtc, TimeZoneInfo tz, CancellationToken ct)
     {
         var day = TimeZoneResolver.LocalDate(nowUtc, tz);
         var startOfDay = TimeZoneResolver.StartOfDayUtc(day, tz);
@@ -132,7 +134,8 @@ public sealed class DayPlanService(AppDbContext db, IBusySource busy, PlannerOpt
             busyDay.Intervals,
             options,
             OnlyTaskId: task.Id,
-            OnRequest: onRequest));
+            OnRequest: onRequest,
+            HadBlock: hadBlock));
 
         return (plan.Blocks.SingleOrDefault(b => b.TaskId == task.Id),
             plan.Unplanned.SingleOrDefault(u => u.TaskId == task.Id)?.Reason);

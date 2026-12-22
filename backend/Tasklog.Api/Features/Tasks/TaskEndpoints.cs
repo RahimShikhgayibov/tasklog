@@ -200,8 +200,8 @@ public static class TaskEndpoints
             : Results.Ok(new CompleteTaskResponse(result.Task.ToDto(), result.NextOccurrence?.ToDto()));
     }
 
-    private static async Task<IResult> ReopenTask(Guid id, TaskOperations ops, CancellationToken ct) =>
-        await ops.ReopenAsync(id, ct) is { } task ? Results.Ok(task.ToDto()) : Results.NotFound();
+    private static async Task<IResult> ReopenTask(Guid id, TaskOperations ops, HttpContext http, CancellationToken ct) =>
+        await ops.ReopenAsync(id, TimeZoneResolver.Resolve(http), ct) is { } task ? Results.Ok(task.ToDto()) : Results.NotFound();
 
     /// <summary>"Plana qoy": see <see cref="TaskOperations.PlaceOnRequestAsync"/>.</summary>
     private static async Task<IResult> PlaceTask(Guid id, TaskOperations ops, HttpContext http, CancellationToken ct)

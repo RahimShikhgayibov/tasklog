@@ -60,7 +60,9 @@ public sealed class TaskOperations(
     /// <summary>
     /// Marks the task done. A recurring task gets its next occurrence as a new
     /// task; <paramref name="tz"/> is the user's zone, so "every day at 09:00"
-    /// stays at 09:00 local. Null when the task does not exist.
+    /// stays at 09:00 local. Its plan block stays, locked or not, as a record of
+    /// the day (other tasks may use the time); nothing is planned. The next
+    /// occurrence starts without a block. Null when the task does not exist.
     /// </summary>
     public async Task<CompleteResult?> CompleteAsync(Guid id, TimeZoneInfo tz, CancellationToken ct)
     {
@@ -72,7 +74,6 @@ public sealed class TaskOperations(
         var inCalendar = ShowsInCalendar(task);
         task.IsCompleted = true;
         task.CompletedAt = now;
-        task.ClearPlan();
 
         TaskItem? next = null;
         if (task.Recurrence != Recurrence.None)
@@ -102,8 +103,11 @@ public sealed class TaskOperations(
         return new CompleteResult(task, next, WasAlreadyCompleted: false);
     }
 
-    /// <summary>Null when the task does not exist.</summary>
-    public async Task<TaskItem?> ReopenAsync(Guid id, CancellationToken ct)
+    /// <summary>
+    /// The block it had stays; if other work took the time meanwhile, the next
+    /// planning sorts it out. Null when the task does not exist.
+    /// </summary>
+    public async Task<TaskItem?> ReopenAsync(Guid id, TimeZoneInfo tz, CancellationToken ct)
     {
         var task = await FindAsync(id, ct);
         if (task is null) return null;
@@ -113,6 +117,9 @@ public sealed class TaskOperations(
             task.IsCompleted = false;
             task.CompletedAt = null;
             await db.SaveChangesAsync(ct);
+
+            var now = clock.GetUtcNow().UtcDateTime;
+            if (HasBlockToday(task, now, tz)) await calendar.SyncTodayAsync(now, tz, ct); // its event loses the ✅
         }
 
         return task;
@@ -151,7 +158,7 @@ public sealed class TaskOperations(
     /// without a block wait for the next planning. No plan today: nothing is
     /// planned (the plan is made at 08:30 or by /plan). Same values: just a save.
     ///
-    /// A block the user fixed (locked, or an Adi task's) is not dropped: see
+    /// A block the user fixed (locked, or an Adi task's) or a completed task's is not dropped: see
     /// <see cref="KeepsBlock"/>.
     ///
     /// A task that is not one of today's candidates any more (due after today,
@@ -163,9 +170,9 @@ public sealed class TaskOperations(
         var now = clock.GetUtcNow().UtcDateTime;
         if (KeepsBlock(task, now, tz))
         {
-            // The start stays; a new estimate moves only the end.
+            // The start stays; a new estimate moves only the end (a completed task's block is a record: as it was).
             var estimate = db.Entry(task).Property(t => t.EstimateMinutes);
-            if (estimate.OriginalValue != estimate.CurrentValue)
+            if (!task.IsCompleted && estimate.OriginalValue != estimate.CurrentValue)
                 task.PlannedEnd = task.PlannedStart!.Value.AddMinutes(Minutes(task.Kind, task.EstimateMinutes));
             var changed = PlanInputsChanged(task) || db.Entry(task).Property(t => t.PlannedEnd).IsModified;
 
@@ -181,20 +188,22 @@ public sealed class TaskOperations(
         }
 
         var inCalendar = ShowsInCalendar(task);
+        // Its block only moves. Under a new kind it is a new block, and that kind's limit applies.
+        var hadBlock = HasBlockToday(task, now, tz) && !db.Entry(task).Property(t => t.Kind).IsModified;
         task.ClearPlan();
 
         // Asked before the save, so the task's own old block counts too.
         if (IsTodaysCandidate(task, now, tz) && await HasPlanTodayAsync(now, tz, ct))
-            await planner.PlaceAsync(task, now, tz, ct);
+            await planner.PlaceAsync(task, hadBlock, now, tz, ct);
 
         await db.SaveChangesAsync(ct); // one save: the change and the new block
         if (inCalendar || task.PlannedStart is not null) await calendar.SyncTodayAsync(now, tz, ct);
     }
 
     /// <summary>
-    /// Is today's block fixed by the user, and still so after this edit? A
-    /// locked one through any change of kind and estimate, an Adi task's as
-    /// long as it stays Adi (the planner would not place it again). A new
+    /// Does today's block stay where it is after this edit? A completed task's
+    /// and a locked one through any change of kind and estimate, an Adi task's
+    /// as long as it stays Adi (the planner would not place it again). A new
     /// deadline keeps it on the same day or when the task becomes today's;
     /// moved to another day (or removed), the block goes and the lock with it.
     /// </summary>
@@ -203,10 +212,10 @@ public sealed class TaskOperations(
         var entry = db.Entry(task);
         if (entry.State != EntityState.Modified && entry.State != EntityState.Unchanged) return false;
 
-        if (task.IsCompleted || !HasBlockToday(task, nowUtc, tz)) return false;
+        if (!HasBlockToday(task, nowUtc, tz)) return false;
 
         var stillAdi = task.Kind == TaskKind.Normal && entry.Property(t => t.Kind).OriginalValue == TaskKind.Normal;
-        if (!task.IsPlanLocked && !stillAdi) return false;
+        if (!task.IsCompleted && !task.IsPlanLocked && !stillAdi) return false;
 
         var due = entry.Property(t => t.DueAt);
         if (due.OriginalValue == due.CurrentValue) return true;

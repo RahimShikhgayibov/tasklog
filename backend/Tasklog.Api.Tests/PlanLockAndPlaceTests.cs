@@ -168,7 +168,7 @@ public sealed class PlanLockAndPlaceTests(BotApp bot) : IClassFixture<BotApp>
         var placed = await Place(fourth);
 
         Assert.False(placed.IsPlanLocked);
-        await AssertBlock(fourth, Today(9), Today(9, 30)); // the nearest free time
+        await AssertBlock(fourth, Today(16, 45), Today(17, 15)); // the kind's first window with room
     }
 
     [Fact]
@@ -179,11 +179,14 @@ public sealed class PlanLockAndPlaceTests(BotApp bot) : IClassFixture<BotApp>
         await Plan();
         await Lock(deep); // 10:00–11:30
         bot.Clock.SetUtcNow(Today(9, 50));
+        var second = await Create("Kod review", "Deep");
         var quick = await Create("Banka zəng", "Quick");
 
+        await Place(second);
         await Place(quick);
 
-        await AssertBlock(quick, Today(11, 45), Today(12, 15)); // 15 minutes free after the 🎯 block
+        await AssertBlock(second, Today(11, 45), Today(13, 15)); // 15 minutes free after the 🎯 block
+        await AssertBlock(quick, Today(15), Today(15, 30)); // its own window, like the automatic plan
         await AssertBlock(deep, Today(10), Today(11, 30), locked: true);
     }
 
@@ -239,11 +242,11 @@ public sealed class PlanLockAndPlaceTests(BotApp bot) : IClassFixture<BotApp>
         await NewDayAsync();
         var quick = await Create("Banka zəng", "Quick");
         await Place(quick);
-        bot.Clock.SetUtcNow(Today(9, 20));
+        bot.Clock.SetUtcNow(Today(15, 20));
 
         await Place(quick);
 
-        await AssertBlock(quick, Today(9), Today(9, 30));
+        await AssertBlock(quick, Today(15), Today(15, 30));
     }
 
     // ── Lock ────────────────────────────────────────────────────────────────
@@ -340,8 +343,113 @@ public sealed class PlanLockAndPlaceTests(BotApp bot) : IClassFixture<BotApp>
         await AssertBlock(overdue, Today(10), Today(11, 30), locked: true);
     }
 
+    // ── The daily limit is only for new blocks ──────────────────────────────
+
+    /// <summary>Two locked 🎯 blocks and a third one from "Plana qoy": 10:00, 11:45 and 13:30.</summary>
+    private async Task<TaskDto[]> ThreeDeepAsync()
+    {
+        await NewDayAsync();
+        TaskDto[] deep = [await Create("Birinci", "Deep"), await Create("İkinci", "Deep"), await Create("Üçüncü", "Deep", minutes: 60)];
+        await Plan();
+        await Lock(deep[0]);
+        await Lock(deep[1]);
+        await Place(deep[2]);
+        return deep;
+    }
+
     [Fact]
-    public async Task Completing_unlocks_and_the_next_occurrence_is_not_locked()
+    public async Task Planning_again_keeps_all_three_deep_blocks_and_gives_no_new_one()
+    {
+        var deep = await ThreeDeepAsync();
+        var urgent = await Create("Təcili", "Deep", priority: "High");
+
+        var plan = await Plan();
+        await bot.SayAsync("/plan");
+
+        await AssertBlock(deep[0], Today(10), Today(11, 30), locked: true);
+        await AssertBlock(deep[1], Today(11, 45), Today(13, 15), locked: true);
+        await AssertBlock(deep[2], Today(13, 30), Today(14, 30));
+        await AssertNoBlock(urgent);
+        Assert.Equal([(urgent.Id, UnplannedReason.DailyLimit)], plan.Unplanned.Select(u => (u.TaskId, u.Reason)));
+    }
+
+    [Fact]
+    public async Task A_new_length_or_deadline_does_not_lose_a_block_over_the_limit()
+    {
+        var deep = await ThreeDeepAsync();
+
+        var longer = await Put(deep[2], minutes: 90);
+        await AssertBlock(deep[2], Today(13, 30), Today(15));
+
+        await Put(longer, due: Today(20));
+        await AssertBlock(deep[2], Today(13, 30), Today(15));
+    }
+
+    // ── Completed: the block stays, its time is free ────────────────────────
+
+    [Fact]
+    public async Task A_completed_block_stays_through_planning_and_reopening()
+    {
+        var api = await NewDayAsync();
+        var locked = await LockedAsync();
+
+        await api.PostAsync($"/api/tasks/{locked.Id}/complete", null);
+        await AssertBlock(locked, Today(10), Today(11, 30), locked: true);
+        await Plan();
+        await AssertBlock(locked, Today(10), Today(11, 30), locked: true);
+
+        await api.PostAsync($"/api/tasks/{locked.Id}/reopen", null);
+        await AssertBlock(locked, Today(10), Today(11, 30), locked: true);
+    }
+
+    [Fact]
+    public async Task A_completed_block_takes_no_time_and_no_place_in_the_limit()
+    {
+        var api = await NewDayAsync();
+        var a = await Create("Birinci", "Deep");
+        var b = await Create("İkinci", "Deep");
+        await Plan();
+        var waiting = await Create("Üçüncü", "Deep");
+
+        await api.PostAsync($"/api/tasks/{a.Id}/complete", null);
+        await AssertNoBlock(waiting); // finishing something plans nothing
+        await Plan();
+
+        await AssertBlock(waiting, Today(10), Today(11, 30)); // a's time and its place in the limit
+        await AssertBlock(a, Today(10), Today(11, 30));
+        await AssertBlock(b, Today(11, 45), Today(13, 15));
+    }
+
+    [Fact]
+    public async Task Place_may_use_a_completed_blocks_time()
+    {
+        var api = await NewDayAsync();
+        var done = await Create("Bitmiş", "Normal");
+        await Place(done);
+        await api.PostAsync($"/api/tasks/{done.Id}/complete", null);
+        var next = await Create("Növbəti", "Normal");
+
+        await Place(next);
+
+        await AssertBlock(next, Today(9), Today(9, 30));
+        await AssertBlock(done, Today(9), Today(9, 30));
+    }
+
+    [Fact]
+    public async Task Editing_a_completed_task_leaves_its_block()
+    {
+        var api = await NewDayAsync();
+        var task = await Create("Hesabat", "Deep");
+        await Plan();
+        await api.PostAsync($"/api/tasks/{task.Id}/complete", null);
+
+        await Put(task, kind: TaskKind.Quick, minutes: 45);
+
+        await AssertBlock(task, Today(10), Today(11, 30));
+    }
+
+    [Fact]
+    public async Task Completing_keeps_the_locked_block_and_the_next_occurrence_has_none()
     {
         var api = await NewDayAsync();
         var daily = await api.PostAsync<TaskDto>("/api/tasks",
@@ -351,8 +459,9 @@ public sealed class PlanLockAndPlaceTests(BotApp bot) : IClassFixture<BotApp>
 
         var result = await api.PostAsync<CompleteTaskResponse>($"/api/tasks/{daily.Id}/complete");
 
-        await AssertNoBlock(daily);
-        Assert.False(result.NextOccurrence!.IsPlanLocked);
+        await AssertBlock(daily, Today(15), Today(15, 30), locked: true);
+        Assert.Equal((null, null, false),
+            (result.NextOccurrence!.PlannedStart, result.NextOccurrence.PlannedEnd, result.NextOccurrence.IsPlanLocked));
     }
 
     [Fact]
@@ -513,6 +622,43 @@ public sealed class PlanLockCalendarTests(CalendarApp app) : IClassFixture<Calen
         await api.DeleteAsync($"/api/tasks/{deep.Id}/lock");
         Assert.Equal(1, await app.Watcher().CheckAsync(CancellationToken.None));
         Assert.NotEqual(Today(10), (await Load(deep)).PlannedStart);
+    }
+
+    [Fact]
+    public async Task A_meeting_moves_a_block_over_the_limit_and_leaves_a_completed_one()
+    {
+        var api = await NewDayAsync();
+        var deep = new List<TaskDto>();
+        for (var i = 0; i < 4; i++)
+            deep.Add(await api.PostAsync<TaskDto>("/api/tasks", new { title = $"Fokus {i}", kind = "Deep", estimateMinutes = 60, dueAt = Today(23, 59) }));
+        await api.PostAsync<DayPlanDto>("/api/plan"); // 10:00 and 11:15
+        await api.PostAsync($"/api/tasks/{deep[2].Id}/place", null); // 12:30
+        await api.PostAsync($"/api/tasks/{deep[3].Id}/place", null); // 13:45
+        await api.PostAsync($"/api/tasks/{deep[0].Id}/complete", null);
+        app.Google.AddMeeting("Görüş", Today(10), Today(11));
+        app.Google.AddMeeting("Görüş 2", Today(13, 50), Today(14, 30));
+
+        Assert.Equal(1, await app.Watcher().CheckAsync(CancellationToken.None));
+
+        Assert.Equal(Today(10), (await Load(deep[0])).PlannedStart);
+        Assert.Equal(Today(15), (await Load(deep[3])).PlannedStart); // moved, though two other 🎯 blocks are open
+    }
+
+    [Fact]
+    public async Task Reopening_takes_the_tick_off_the_event()
+    {
+        var api = await NewDayAsync();
+        var deep = await api.PostAsync<TaskDto>("/api/tasks", new { title = "Hesabat", kind = "Deep", dueAt = Today(23, 59) });
+        await api.PostAsync<DayPlanDto>("/api/plan");
+        var eventId = app.Google.BlockOf(deep.Id)!.Id;
+        await api.PostAsync($"/api/tasks/{deep.Id}/complete", null);
+        Assert.Equal("✅ 🎯 Hesabat", app.Google.BlockOf(deep.Id)!.Summary);
+
+        await api.PostAsync($"/api/tasks/{deep.Id}/reopen", null);
+
+        var e = app.Google.BlockOf(deep.Id)!;
+        Assert.Equal((eventId, "🎯 Hesabat", Today(10), Today(11, 30)), (e.Id, e.Summary, e.StartUtc, e.EndUtc));
+        Assert.Equal(eventId, (await Load(deep)).CalendarEventId);
     }
 
     [Fact]

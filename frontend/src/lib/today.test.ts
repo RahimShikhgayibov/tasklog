@@ -67,6 +67,7 @@ describe("groupToday", () => {
     const g = groupToday([task("x", { ...block(22, 10, 0, 90), ...done })], now);
     expect(ids(g.done)).toEqual(["x"]);
     expect(g.planned).toEqual([]);
+    expect(g.done[0]!.plannedStart).toBe(at(22, 10)); // it keeps its block, for the plan view
   });
 
   it("another day's block does not count as planned", () => {

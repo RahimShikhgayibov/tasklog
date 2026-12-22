@@ -43,7 +43,8 @@ public class TaskItem : IHasTimestamps
 
     /// <summary>
     /// UTC. The day planner's time block for this task; written only by the
-    /// planner and cleared when the task is completed or moved. Bookkeeping:
+    /// planner and cleared when the task is moved to another day. A completed
+    /// task keeps it (the day's record), but it takes no time. Bookkeeping:
     /// not part of the history.
     /// </summary>
     public DateTime? PlannedStart { get; set; }
@@ -53,7 +54,7 @@ public class TaskItem : IHasTimestamps
 
     /// <summary>
     /// The user fixed the block at its time: nothing moves or clears it until
-    /// the user unlocks it, moves the task to another day, or finishes it.
+    /// the user unlocks it or moves the task to another day.
     /// Only true while there is a block. A user field (unlike PlannedStart):
     /// it is in the history.
     /// </summary>

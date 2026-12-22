@@ -110,7 +110,10 @@ function PlanBlock({
       {/* As many lines of the title as fit above the time. */}
       <span className="plan-block-title" style={{ WebkitLineClamp: Math.max(1, Math.floor((height - 24) / 15)) }}>
         {done ? (
-          <CheckIcon size={12} />
+          <>
+            <CheckIcon size={12} />
+            <span className="sr-only">Tamamlanıb: </span>
+          </>
         ) : task.isPlanLocked ? (
           <>
             <LockIcon size={12} />

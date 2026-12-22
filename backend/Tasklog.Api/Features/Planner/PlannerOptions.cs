@@ -38,6 +38,9 @@ public sealed class PlannerOptions
     /// <summary>15–18 first, so calls and the bank land in office hours; 10–15 last, in the gaps the 🎯 blocks leave.</summary>
     public string QuickWindows { get; set; } = "15:00-18:00, 09:00-10:00, 18:00-21:00, 10:00-15:00";
 
+    /// <summary>Only for "Plana qoy": an Adi task is never planned automatically.</summary>
+    public string NormalWindows { get; set; } = "09:00-21:00";
+
     public int DefaultMinutes(TaskKind kind) => kind switch
     {
         TaskKind.Deep => DeepDefaultMinutes,
@@ -55,26 +58,12 @@ public sealed class PlannerOptions
 
     public int BreakAfterMinutes(TaskKind kind) => kind == TaskKind.Deep ? BreakAfterDeepMinutes : BreakAfterQuickMinutes;
 
-    public IReadOnlyList<TimeWindow> Windows(TaskKind kind) => ParseWindows(kind == TaskKind.Deep ? DeepWindows : QuickWindows);
-
-    /// <summary>
-    /// For "Plana qoy": all of the kind's hours in clock order, neighbours joined
-    /// (09–10, 10–15, 15–21 → 09–21), so the nearest free time wins instead of
-    /// the kind's favourite window.
-    /// </summary>
-    public IReadOnlyList<TimeWindow> WindowsByTime(TaskKind kind)
+    public IReadOnlyList<TimeWindow> Windows(TaskKind kind) => ParseWindows(kind switch
     {
-        var joined = new List<TimeWindow>();
-        foreach (var w in Windows(kind).OrderBy(w => w.Start))
-        {
-            if (joined.Count > 0 && w.Start <= joined[^1].End)
-                joined[^1] = new TimeWindow(joined[^1].Start, w.End > joined[^1].End ? w.End : joined[^1].End);
-            else
-                joined.Add(w);
-        }
-
-        return joined;
-    }
+        TaskKind.Deep => DeepWindows,
+        TaskKind.Normal => NormalWindows,
+        _ => QuickWindows
+    });
 
     public static PlannerOptions FromConfiguration(IConfiguration config) =>
         config.GetSection("Planner").Get<PlannerOptions>() ?? new PlannerOptions();

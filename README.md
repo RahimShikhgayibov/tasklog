@@ -90,7 +90,7 @@ Bot yalnız `Telegram__AllowedUserId`-dəki istifadəçiyə cavab verir. Başqal
 İstəyə görə. Qoşulanda:
 
 - Planlama təqvimdəki görüşləri **məşğul vaxt** sayır: blok görüşün üstünə düşmür (ətrafında 5 dəq boşluq). Ləğv olunmuş, "boş" (Free) işarələnmiş, bütün günlük və sənin imtina etdiyin görüşlər sayılmır.
-- Planın blokları təqvimə hadisə kimi yazılır: `🎯 Hesabat` (göy), `⚡ Banka zəng` (sarı) və ya Adi iş üçün `Paltar yu` (boz, işarəsiz), xatırlatmasız, təsvirdə Tasklog linki. Blok dəyişəndə hadisə də dəyişir, blok silinəndə hadisə də silinir. Tamamlanan işin hadisəsi qalır, adının əvvəlinə `✅` gəlir.
+- Planın blokları təqvimə hadisə kimi yazılır: `🎯 Hesabat` (göy), `⚡ Banka zəng` (sarı) və ya Adi iş üçün `Paltar yu` (boz, işarəsiz), xatırlatmasız, təsvirdə Tasklog linki. Blok dəyişəndə hadisə də dəyişir, blok silinəndə hadisə də silinir. Tamamlanan işin hadisəsi qalır, adının əvvəlinə `✅` gəlir (yenidən açanda götürülür).
 - **Bloku təqvimdə silsən**, Tasklog bunu "bu blok lazım deyil" kimi başa düşür: işin bu günkü bloku silinir, hadisə yenidən yaradılmır. `/plan` bunu `bloku təqvimdə silinib` kimi göstərir. Növbəti planlama (08:30 və ya yenə `/plan`) işi təzədən yerləşdirə bilər. Hadisəni başqa günə sürüşdürsən, o, blokun vaxtına qaytarılır.
 - Gün ərzində (08:30–21:00) **hər 20 dəqiqədən bir** yeni görüşlərə baxılır. Yeni görüş bir bloka düşübsə, **yalnız həmin blok** başqa yerə keçir, digərləri yerində qalır. Kilidli blok və Adi işin bloku görüşün üstünə düşsə də yerində qalır, bildiriş gəlmir. Blok 2 saat ərzində başlayırdısa (və ya artıq başlamalı idisə), Telegram-a yazılır: `📅 Yeni görüş: 13:00–14:00. 🎯 Hesabat 15:00–16:30-a keçdi.` Toqquşma yoxdursa, database-ə heç bir sorğu getmir (Neon yatmağa davam edir).
 - **/plan** və səhər brifinqi görüşləri də göstərir: `11:00–12:00 📅 Komanda görüşü`. Görüş adları hər dəfə Google-dan oxunur, heç yerdə saxlanmır və loglanmır.
@@ -213,16 +213,17 @@ Plan hər gün **08:30**-da səhər brifinqindən əvvəl (bot qoşulubsa), **/p
 
 - Yalnız son tarixi bu günün sonuna qədər olan açıq işlər planlanır (gecikənlər də). Tarixsiz işlər planlanmır.
 - Sıra: gecikənlər → prioritet (yüksəkdən) → daha erkən son tarix → daha köhnə iş.
-- Gündə ən çox **2 🎯** və **3 ⚡** iş; artığı vaxtsız qalır ("limit").
+- Yeni blok yalnız gündə **2 🎯** və **3 ⚡** blokdan az olanda qoyulur; artıq iş vaxtsız qalır ("limit"). Kilidli və mövcud bloklar limitə sayılır, amma **mövcud blok limitə görə heç vaxt çıxarılmır**.
 - 🎯 üçün pəncərələr bu sırayla: 10–15, 15–21, 09–10. ⚡ üçün: 15–18, 09–10, 18–21, sonra 10–15-dəki boşluqlar.
 - 🎯 blokdan sonra 15 dəq, ⚡ blokdan sonra 5 dəq fasilə; məşğul vaxtın (görüşün) ətrafında 5 dəq boşluq.
 - Blok keçmişdə başlamır: ən tez indi, 15 dəqiqəyə yuxarı yuvarlaqlaşdırılmış (13:07 → 13:15).
 - Son tarixin saatı varsa (23:59 deyil), blok ondan əvvəl bitməlidir; yer yoxdursa iş "son tarixdən əvvəl vaxt yoxdur" səbəbi ilə vaxtsız qalır.
 - **Sabitlik:** yenidən planlayanda başlamış bloklara və hələ keçərli olan gələcək bloklara toxunulmur; yalnız yeni, bloku olmayan və ya bloku toqquşan işlər yerləşdirilir.
-- **Plana qoy** (saytda): bir işi bu gün ən yaxın boş vaxta qoyur. Gündəlik limitə baxmır, görüşlər, digər bloklar və son tarix isə nəzərə alınır. Tarixsiz və ya gecikən işin son tarixi bu günə keçir (saatı qalır).
-- **Kilid** (saytda "Kilidlə"): kilidli bloku nə planlama, nə də yeni görüş tərpədir. Növ dəyişəndə blok qalır, müddət dəyişəndə yalnız sonu dəyişir. İş başqa günə keçəndə və ya tamamlananda blok silinir, kilid açılır. Kilid tarixçəyə yazılır.
-- Tamamlamaq və silmək yalnız həmin işin planını silir. Köhnə günlərin planı növbəti planlamada təmizlənir.
-- İşin **növü, müddəti və ya son tarixi** həqiqətən dəyişəndə (saytda, botun 🎯/⚡ düyməsi, **⏭️ Sabah**, axşamkı **Qalanları sabaha keçir**) onun bloku silinir. Bu gün üçün plan artıq varsa, yalnız həmin iş dərhal yeni blok alır: digər bloklar yerində qalır və limitə sayılır, bloku olmayan işlər növbəti planlamanı (08:30 və ya /plan) gözləyir. Plan yoxdursa, heç nə planlanmır. Eyni dəyər göndəriləndə heç nə dəyişmir.
+- **Plana qoy** (saytda): bir işi bu günün planına qoyur: avtoplan kimi növün öz pəncərələrinə sırayla baxır (Adi: 09–21) və ən tez boş yeri seçir. Gündəlik limitə baxmır, görüşlər, digər bloklar və son tarix isə nəzərə alınır. Tarixsiz və ya gecikən işin son tarixi bu günə keçir (saatı qalır).
+- **Kilid** (saytda "Kilidlə"): kilidli bloku nə planlama, nə də yeni görüş tərpədir. Növ dəyişəndə blok qalır, müddət dəyişəndə yalnız sonu dəyişir. İş başqa günə keçəndə blok silinir, kilid açılır. Kilid tarixçəyə yazılır.
+- **Tamamlanan işin bloku qalır** (günün qeydi kimi, cədvəldə üstüxətli), amma vaxt tutmur və limitə sayılmır. Tamamlamaq heç nə planlamır. Yenidən açanda blok yerindədir; bu arada vaxtını başqa iş tutubsa, növbəti planlama düzəldir (kilidli və Adi bloklar isə üst-üstə qalır). Təkrarlanan işin yeni nüsxəsi bloksuz yaranır.
+- Köhnə günlərin planı növbəti planlamada təmizlənir.
+- İşin **növü, müddəti və ya son tarixi** həqiqətən dəyişəndə (saytda, botun 🎯/⚡ düyməsi, **⏭️ Sabah**, axşamkı **Qalanları sabaha keçir**) onun köhnə bloku silinir (kilidli, Adi və tamamlanmış işlərdən başqa). Bu gün üçün plan artıq varsa, yalnız həmin iş dərhal yeni blok alır: digər bloklar yerində qalır və limitə sayılır, bloku olmayan işlər növbəti planlamanı (08:30 və ya /plan) gözləyir. Plan yoxdursa, heç nə planlanmır. Eyni dəyər göndəriləndə heç nə dəyişmir.
 - Plan sahələri tarixçəyə yazılmır və tapşırığın "dəyişdirilmə" vaxtını dəyişmir.
 
 Bütün rəqəmlər `Planner` konfiqurasiya bölməsindən dəyişdirilə bilər (default-lar kodda: `PlannerOptions.cs`), məs. Render-də `Planner__MaxDeepPerDay=3` və ya `Planner__QuickWindows=15:00-18:00, 09:00-10:00`. Heç nə yazmaq lazım deyil.

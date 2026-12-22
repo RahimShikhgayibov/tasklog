@@ -140,7 +140,7 @@ public sealed class CalendarConflictWatcher(
 
         foreach (var task in tasks.OrderBy(t => before[t.Id]))
         {
-            await planner.PlaceAsync(task, now, Tz, ct);
+            await planner.PlaceAsync(task, hadBlock: true, now, Tz, ct);
             await db.SaveChangesAsync(ct); // so the next one sees this block
         }
 
