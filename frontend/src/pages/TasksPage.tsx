@@ -5,6 +5,7 @@ import { useCategories, useTaskMutations, useTasks } from "../api/hooks";
 import type { Category, Task } from "../api/types";
 import { BottomSheet } from "../components/BottomSheet";
 import { PlusIcon, SearchIcon } from "../components/Icons";
+import { ListChips } from "../components/ListChips";
 import { OverdueBar } from "../components/OverdueBar";
 import { QuickAdd } from "../components/QuickAdd";
 import { TaskDetail } from "../components/TaskDetail";
@@ -135,6 +136,8 @@ export function TasksPage({ view }: { view: TaskView }) {
 
   return (
     <div className="page">
+      {phone && (view === "all" || view === "completed" || view === "category") ? <ListChips categories={categories} /> : null}
+
       <header className="page-header">
         <div>
           <p className="eyebrow">{view === "today" ? formatLongDate(now) : heading.sub}</p>
@@ -142,7 +145,10 @@ export function TasksPage({ view }: { view: TaskView }) {
             {category ? <span className="swatch lg" style={{ background: category.color }} /> : null}
             {heading.title}
           </h1>
-          {today ? <p className="day-summary">{loading || main.error ? null : todaySummary(today, now)}</p> : null}
+          {/* The day as a whole: not shown while a search or a tag leaves only a part of it. */}
+          {today ? (
+            <p className="day-summary">{loading || main.error || search || tag ? null : todaySummary(today, now)}</p>
+          ) : null}
         </div>
         <SearchBox value={searchText} onChange={setSearchText} collapsible={view === "today"} />
       </header>

@@ -1,4 +1,4 @@
-import { addDays, differenceInMinutes, endOfDay, isSameDay, set, startOfDay } from "date-fns";
+import { addDays, differenceInCalendarDays, differenceInMinutes, endOfDay, isSameDay, set, startOfDay } from "date-fns";
 import type { Task } from "../api/types";
 import { formatDue, formatMinutes, formatTime, isEndOfDay, todayPlanRange } from "./dates";
 
@@ -8,6 +8,19 @@ import { formatDue, formatMinutes, formatTime, isEndOfDay, todayPlanRange } from
 /** Open, and the deadline was before today. (A deadline earlier today is still today's work.) */
 export function isFromEarlierDay(t: Task, now = new Date()): boolean {
   return !t.isCompleted && !!t.dueAt && new Date(t.dueAt) < startOfDay(now);
+}
+
+/** "dünəndən", or "3 gündür" for an older deadline; null when the task is not overdue. */
+export function lateLabel(t: Task, now = new Date()): string | null {
+  if (!isFromEarlierDay(t, now)) return null;
+  const days = differenceInCalendarDays(now, new Date(t.dueAt!));
+  return days === 1 ? "dünəndən" : `${days} gündür`;
+}
+
+/** The heading of the OverdueBar: "2 iş dünəndən qalıb". */
+export function overdueCount(overdue: Task[], now = new Date()): string {
+  const allYesterday = overdue.every((t) => differenceInCalendarDays(now, new Date(t.dueAt!)) === 1);
+  return `${overdue.length} iş ${allYesterday ? "dünəndən" : "əvvəlki günlərdən"} qalıb`;
 }
 
 const hasBlockToday = (t: Task, now: Date) => todayPlanRange(t, now) !== null;

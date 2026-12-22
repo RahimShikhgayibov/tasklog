@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Task } from "../api/types";
-import { groupToday, isFromEarlierDay, moveDue, rowTime, todaySummary } from "./today";
+import { groupToday, isFromEarlierDay, lateLabel, moveDue, overdueCount, rowTime, todaySummary } from "./today";
 
 const now = new Date(2026, 11, 22, 14, 0); // Tuesday 14:00, local time
 const at = (day: number, h: number, m = 0) => new Date(2026, 11, day, h, m).toISOString();
@@ -133,6 +133,28 @@ describe("moveDue", () => {
     const old = task("x", { dueAt: at(18, 9) });
     expect(isFromEarlierDay(old, now)).toBe(true);
     expect(isFromEarlierDay({ ...old, dueAt: moveDue(old.dueAt!, 0, now) }, now)).toBe(false);
+  });
+});
+
+describe("lateLabel and overdueCount", () => {
+  const due = (day: number, h: number, m = 0) => task("x", { dueAt: at(day, h, m) });
+
+  it("counts calendar days, not hours", () => {
+    expect(lateLabel(due(21, 0), now)).toBe("dünəndən");
+    expect(lateLabel(due(21, 23, 59), now)).toBe("dünəndən");
+    expect(lateLabel(due(20, 23, 59), now)).toBe("2 gündür");
+    expect(lateLabel(due(12, 9), now)).toBe("10 gündür");
+  });
+
+  it("nothing for today's, done or undated tasks", () => {
+    expect(lateLabel(due(22, 9), now)).toBeNull();
+    expect(lateLabel(task("x", { dueAt: at(20, 9), ...done }), now)).toBeNull();
+    expect(lateLabel(task("x", { dueAt: null }), now)).toBeNull();
+  });
+
+  it("the heading says yesterday only when all are from yesterday", () => {
+    expect(overdueCount([due(21, 9), due(21, 23, 59)], now)).toBe("2 iş dünəndən qalıb");
+    expect(overdueCount([due(21, 9), due(19, 9)], now)).toBe("2 iş əvvəlki günlərdən qalıb");
   });
 });
 

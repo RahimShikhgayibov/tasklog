@@ -1,7 +1,7 @@
 import type { Category, Task } from "../api/types";
 import { todayPlanRange } from "../lib/dates";
 import { defaultMinutes, kindLabel, recurrenceLabel } from "../lib/labels";
-import { isFromEarlierDay, rowTime } from "../lib/today";
+import { lateLabel, rowTime } from "../lib/today";
 import { CheckIcon, RepeatIcon, SubtaskIcon } from "./Icons";
 import { KindIcon } from "./KindIcon";
 
@@ -25,6 +25,7 @@ export function TaskRow({ task, category, selected, overdue, onToday = false, on
   const done = task.isCompleted;
   const doneSubs = task.subTasks.filter((s) => s.isDone).length;
   const time = rowTime(task, onToday);
+  const lateSince = lateLabel(task);
   const late = overdue && !(onToday && todayPlanRange(task)); // a plan block is not a deadline
 
   return (
@@ -43,7 +44,7 @@ export function TaskRow({ task, category, selected, overdue, onToday = false, on
       <button type="button" className="task-main" onClick={onSelect} aria-pressed={selected}>
         <span className="task-title">{task.title}</span>
         <span className="task-meta">
-          {isFromEarlierDay(task) ? <span className="pill pill-late">dünəndən</span> : null}
+          {lateSince ? <span className="pill pill-late">{lateSince}</span> : null}
           {task.priority === "High" ? <span className="pill pill-high">Yüksək</span> : null}
           {task.subTasks.length > 0 ? (
             <span className="meta-item" title="Alt tapşırıqlar">

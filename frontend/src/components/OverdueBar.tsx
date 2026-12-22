@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type { Task } from "../api/types";
+import { overdueCount } from "../lib/today";
 import { usePhone } from "../lib/usePhone";
 import { BottomSheet } from "./BottomSheet";
 import { ChevronRightIcon } from "./Icons";
@@ -24,7 +25,7 @@ export function OverdueBar({ tasks, onMove, onOpen }: Props) {
   }, [empty]);
 
   if (empty) return null;
-  const count = `${tasks.length} iş dünəndən qalıb`;
+  const count = overdueCount(tasks);
 
   if (!phone) {
     return (
@@ -62,7 +63,17 @@ export function OverdueBar({ tasks, onMove, onOpen }: Props) {
           <ul className="overdue-list">
             {tasks.map((t) => (
               <li key={t.id}>
-                <span className="task-title">{t.title}</span>
+                <button
+                  type="button"
+                  className="overdue-open"
+                  onClick={() => {
+                    setOpen(false); // the details come up in a sheet of their own
+                    onOpen(t);
+                  }}
+                >
+                  <span className="grow">{t.title}</span>
+                  <ChevronRightIcon size={16} />
+                </button>
                 <span className="row gap-8">
                   <MoveButtons tasks={[t]} onMove={onMove} name={t.title} />
                 </span>

@@ -352,7 +352,12 @@ button.overdue-bar { padding-right: 16px; cursor: pointer; }
 .overdue-names button:hover { color: var(--ink); text-decoration: underline; }
 .overdue-names button:focus-visible { outline-offset: -2px; }
 .overdue-list { list-style: none; margin: 8px 0 12px; padding: 0; }
-.overdue-list li { display: flex; flex-direction: column; gap: 8px; padding: 12px 0; border-bottom: 1px solid var(--line-soft); }
+.overdue-list li { display: flex; flex-direction: column; gap: 4px; padding: 4px 0 12px; border-bottom: 1px solid var(--line-soft); }
+.overdue-open {
+  display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 6px 0; border: 0; background: none; color: var(--ink);
+  font-size: 15px; font-weight: 500; text-align: left; overflow-wrap: anywhere; cursor: pointer;
+}
+.overdue-open svg { flex: none; color: var(--muted); }
 .overdue-all { margin-top: 8px; }
 .overdue-all .btn { flex: 1; min-height: 44px; }
 
@@ -371,6 +376,9 @@ button.overdue-bar { padding-right: 16px; cursor: pointer; }
 .history-mini-row > .mono { width: 44px; flex: none; padding-top: 1px; }
 
 /* ---------- phone navigation ---------- */
+/* Runs to the screen edges, so a cut chip shows that there is more. */
+.list-chips { display: flex; gap: 8px; margin: -8px -16px 0; padding: 4px 16px; scroll-padding-inline: 16px; overflow-x: auto; scrollbar-width: none; }
+.list-chips .chip { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 40px; text-decoration: none; white-space: nowrap; }
 .tab-bar {
   position: fixed; z-index: 5; inset: auto 0 0; display: flex; padding-bottom: env(safe-area-inset-bottom);
   background: var(--surface); border-top: 1px solid var(--line);
