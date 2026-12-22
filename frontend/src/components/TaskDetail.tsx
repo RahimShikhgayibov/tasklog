@@ -6,6 +6,7 @@ import { formatTime, fromLocalInputValue, toLocalInputValue } from "../lib/dates
 import { estimateChips } from "../lib/estimate";
 import { describeAction, describeChange, KINDS, plannedMinutes, PRIORITIES, RECURRENCES } from "../lib/labels";
 import { isNoopPatch } from "../lib/taskCache";
+import { useOffWhileWaking } from "../lib/waking";
 import { KindIcon } from "./KindIcon";
 import { CheckIcon, CloseIcon, PlusIcon, TrashIcon } from "./Icons";
 import { Segmented } from "./Segmented";
@@ -37,6 +38,7 @@ export function TaskDetail({ taskId, onClose }: Props) {
 function DetailForm({ task, onClose }: { task: Task; onClose: () => void }) {
   const { data: categories = [] } = useCategories();
   const m = useTaskMutations();
+  const off = useOffWhileWaking();
 
   const [title, setTitle] = useState(task.title);
   const [description, setDescription] = useState(task.description ?? "");
@@ -95,6 +97,7 @@ function DetailForm({ task, onClose }: { task: Task; onClose: () => void }) {
           id="detail-title"
           className="bare-input detail-title"
           rows={2}
+          {...off}
           value={title}
           onChange={(e) => setTitle(e.target.value.replace(/\n/g, " "))}
           onBlur={saveTitle}
@@ -123,6 +126,7 @@ function DetailForm({ task, onClose }: { task: Task; onClose: () => void }) {
         <button
           type="button"
           className="btn btn-ghost btn-sm danger"
+          {...off}
           onClick={() => {
             if (window.confirm(`"${task.title}" silinsin? Tarixçədə qeydi qalacaq.`)) {
               m.remove.mutate(task.id, { onSuccess: onClose });
@@ -133,185 +137,187 @@ function DetailForm({ task, onClose }: { task: Task; onClose: () => void }) {
         </button>
       </div>
 
-      <div className="stack-6">
-        <span className="section-label">Növ</span>
-        <Segmented
-          label="Növ"
-          options={KINDS.map((k) => ({ ...k, icon: <KindIcon kind={k.value} /> }))}
-          value={task.kind}
-          onChange={(kind) => save({ kind })}
-        />
-      </div>
-
-      <div className="stack-6">
-        <span className="section-label">Təxmini müddət, dəq</span>
-        <div className="chips estimate-chips" role="group" aria-label="Təxmini müddət, dəqiqə">
-          {estimateChips(minutes).map((n) => (
-            <button
-              key={n}
-              type="button"
-              className={n === minutes ? "chip active" : "chip"}
-              aria-pressed={n === minutes}
-              onClick={() => save({ estimateMinutes: n })}
-            >
-              {n}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {task.isCompleted ? null : (
+      <fieldset className="detail-fields" {...off}>
         <div className="stack-6">
-          <span className="section-label">Vaxt</span>
-          <TimeCard task={task} place={m.place} setLock={m.setLock} />
-        </div>
-      )}
-
-      <div className="field-grid">
-        <label htmlFor="detail-priority">Prioritet</label>
-        <select
-          id="detail-priority"
-          className="input"
-          value={task.priority}
-          onChange={(e) => save({ priority: e.target.value as Priority })}
-        >
-          {PRIORITIES.map((p) => (
-            <option key={p.value} value={p.value}>
-              {p.label}
-            </option>
-          ))}
-        </select>
-
-        <label htmlFor="detail-due">Son tarix</label>
-        <div className="row gap-8">
-          <input
-            id="detail-due"
-            type="datetime-local"
-            className="input grow"
-            value={due}
-            onChange={(e) => setDue(e.target.value)}
-            onBlur={() => save({ dueAt: fromLocalInputValue(due) })}
+          <span className="section-label">Növ</span>
+          <Segmented
+            label="Növ"
+            options={KINDS.map((k) => ({ ...k, icon: <KindIcon kind={k.value} /> }))}
+            value={task.kind}
+            onChange={(kind) => save({ kind })}
           />
-          {task.dueAt ? (
-            <button type="button" className="icon-btn" aria-label="Son tarixi sil" onClick={() => {
-                setDue("");
-                save({ dueAt: null });
-              }}>
-              <CloseIcon size={16} />
-            </button>
-          ) : null}
         </div>
 
-        <label htmlFor="detail-category">Kateqoriya</label>
-        <select
-          id="detail-category"
-          className="input"
-          value={task.categoryId ?? ""}
-          onChange={(e) => save({ categoryId: e.target.value || null })}
-        >
-          <option value="">Kateqoriyasız</option>
-          {categories.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name}
-            </option>
-          ))}
-        </select>
-
-        <label htmlFor="detail-tags">Teqlər</label>
-        <input
-          id="detail-tags"
-          className="input"
-          placeholder="#backend #dotnet"
-          value={tagText}
-          onChange={(e) => setTagText(e.target.value)}
-          onBlur={saveTags}
-          onKeyDown={blurOnEnter}
-        />
-
-        <label htmlFor="detail-recurrence">Təkrar</label>
-        <select
-          id="detail-recurrence"
-          className="input"
-          value={task.recurrence}
-          onChange={(e) => save({ recurrence: e.target.value as Recurrence })}
-        >
-          {RECURRENCES.map((r) => (
-            <option key={r.value} value={r.value}>
-              {r.label}
-            </option>
-          ))}
-        </select>
-      </div>
-
-      <div className="stack-6">
-        <label htmlFor="detail-description" className="section-label">
-          Təsvir
-        </label>
-        <textarea
-          id="detail-description"
-          className="input"
-          rows={3}
-          placeholder="Qeyd əlavə et…"
-          value={description}
-          onChange={(e) => setDescription(e.target.value)}
-          onBlur={() => save({ description: description.trim() || null })}
-        />
-      </div>
-
-      {error ? <p className="form-error">{error.message}</p> : null}
-
-      <section className="stack-6" aria-label="Alt tapşırıqlar">
-        <div className="row space-between">
-          <h3 className="section-label">Alt tapşırıqlar</h3>
-          {task.subTasks.length > 0 ? (
-            <span className="muted small">
-              {doneSubs} / {task.subTasks.length}
-            </span>
-          ) : null}
-        </div>
-        {task.subTasks.length > 0 ? (
-          <div className="progress thin">
-            <div style={{ width: `${(doneSubs / task.subTasks.length) * 100}%` }} />
-          </div>
-        ) : null}
-        <ul className="subtask-list">
-          {task.subTasks.map((s) => (
-            <li key={s.id} className="subtask">
-              <label className="subtask-check">
-                <input
-                  type="checkbox"
-                  checked={s.isDone}
-                  onChange={(e) =>
-                    m.updateSubTask.mutate({ id: task.id, subId: s.id, patch: { isDone: e.target.checked } })
-                  }
-                />
-                <span className={s.isDone ? "strike muted" : ""}>{s.title}</span>
-              </label>
+        <div className="stack-6">
+          <span className="section-label">Təxmini müddət, dəq</span>
+          <div className="chips estimate-chips" role="group" aria-label="Təxmini müddət, dəqiqə">
+            {estimateChips(minutes).map((n) => (
               <button
+                key={n}
                 type="button"
-                className="icon-btn subtle"
-                aria-label={`"${s.title}" alt tapşırığını sil`}
-                onClick={() => m.removeSubTask.mutate({ id: task.id, subId: s.id })}
+                className={n === minutes ? "chip active" : "chip"}
+                aria-pressed={n === minutes}
+                onClick={() => save({ estimateMinutes: n })}
               >
-                <TrashIcon size={14} />
+                {n}
               </button>
-            </li>
-          ))}
-        </ul>
-        <form className="subtask-add" onSubmit={addSub}>
-          <PlusIcon size={16} />
-          <label className="sr-only" htmlFor="new-subtask">
-            Alt tapşırıq əlavə et
-          </label>
+            ))}
+          </div>
+        </div>
+
+        {task.isCompleted ? null : (
+          <div className="stack-6">
+            <span className="section-label">Vaxt</span>
+            <TimeCard task={task} place={m.place} setLock={m.setLock} />
+          </div>
+        )}
+
+        <div className="field-grid">
+          <label htmlFor="detail-priority">Prioritet</label>
+          <select
+            id="detail-priority"
+            className="input"
+            value={task.priority}
+            onChange={(e) => save({ priority: e.target.value as Priority })}
+          >
+            {PRIORITIES.map((p) => (
+              <option key={p.value} value={p.value}>
+                {p.label}
+              </option>
+            ))}
+          </select>
+
+          <label htmlFor="detail-due">Son tarix</label>
+          <div className="row gap-8">
+            <input
+              id="detail-due"
+              type="datetime-local"
+              className="input grow"
+              value={due}
+              onChange={(e) => setDue(e.target.value)}
+              onBlur={() => save({ dueAt: fromLocalInputValue(due) })}
+            />
+            {task.dueAt ? (
+              <button type="button" className="icon-btn" aria-label="Son tarixi sil" onClick={() => {
+                  setDue("");
+                  save({ dueAt: null });
+                }}>
+                <CloseIcon size={16} />
+              </button>
+            ) : null}
+          </div>
+
+          <label htmlFor="detail-category">Kateqoriya</label>
+          <select
+            id="detail-category"
+            className="input"
+            value={task.categoryId ?? ""}
+            onChange={(e) => save({ categoryId: e.target.value || null })}
+          >
+            <option value="">Kateqoriyasız</option>
+            {categories.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+
+          <label htmlFor="detail-tags">Teqlər</label>
           <input
-            id="new-subtask"
-            className="bare-input grow"
-            placeholder="Alt tapşırıq əlavə et"
-            value={newSub}
-            onChange={(e) => setNewSub(e.target.value)}
+            id="detail-tags"
+            className="input"
+            placeholder="#backend #dotnet"
+            value={tagText}
+            onChange={(e) => setTagText(e.target.value)}
+            onBlur={saveTags}
+            onKeyDown={blurOnEnter}
           />
-        </form>
-      </section>
+
+          <label htmlFor="detail-recurrence">Təkrar</label>
+          <select
+            id="detail-recurrence"
+            className="input"
+            value={task.recurrence}
+            onChange={(e) => save({ recurrence: e.target.value as Recurrence })}
+          >
+            {RECURRENCES.map((r) => (
+              <option key={r.value} value={r.value}>
+                {r.label}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="stack-6">
+          <label htmlFor="detail-description" className="section-label">
+            Təsvir
+          </label>
+          <textarea
+            id="detail-description"
+            className="input"
+            rows={3}
+            placeholder="Qeyd əlavə et…"
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            onBlur={() => save({ description: description.trim() || null })}
+          />
+        </div>
+
+        {error ? <p className="form-error">{error.message}</p> : null}
+
+        <section className="stack-6" aria-label="Alt tapşırıqlar">
+          <div className="row space-between">
+            <h3 className="section-label">Alt tapşırıqlar</h3>
+            {task.subTasks.length > 0 ? (
+              <span className="muted small">
+                {doneSubs} / {task.subTasks.length}
+              </span>
+            ) : null}
+          </div>
+          {task.subTasks.length > 0 ? (
+            <div className="progress thin">
+              <div style={{ width: `${(doneSubs / task.subTasks.length) * 100}%` }} />
+            </div>
+          ) : null}
+          <ul className="subtask-list">
+            {task.subTasks.map((s) => (
+              <li key={s.id} className="subtask">
+                <label className="subtask-check">
+                  <input
+                    type="checkbox"
+                    checked={s.isDone}
+                    onChange={(e) =>
+                      m.updateSubTask.mutate({ id: task.id, subId: s.id, patch: { isDone: e.target.checked } })
+                    }
+                  />
+                  <span className={s.isDone ? "strike muted" : ""}>{s.title}</span>
+                </label>
+                <button
+                  type="button"
+                  className="icon-btn subtle"
+                  aria-label={`"${s.title}" alt tapşırığını sil`}
+                  onClick={() => m.removeSubTask.mutate({ id: task.id, subId: s.id })}
+                >
+                  <TrashIcon size={14} />
+                </button>
+              </li>
+            ))}
+          </ul>
+          <form className="subtask-add" onSubmit={addSub}>
+            <PlusIcon size={16} />
+            <label className="sr-only" htmlFor="new-subtask">
+              Alt tapşırıq əlavə et
+            </label>
+            <input
+              id="new-subtask"
+              className="bare-input grow"
+              placeholder="Alt tapşırıq əlavə et"
+              value={newSub}
+              onChange={(e) => setNewSub(e.target.value)}
+            />
+          </form>
+        </section>
+      </fieldset>
 
       <TaskHistory taskId={task.id} />
     </aside>
@@ -319,7 +325,7 @@ function DetailForm({ task, onClose }: { task: Task; onClose: () => void }) {
 }
 
 function TaskHistory({ taskId }: { taskId: string }) {
-  const { data } = useActivity({ taskId, limit: 8 });
+  const { data, isPending } = useActivity({ taskId, limit: 8 });
   const items = data?.pages.flatMap((p) => p.items) ?? [];
 
   return (
@@ -330,7 +336,7 @@ function TaskHistory({ taskId }: { taskId: string }) {
           Hamısı
         </Link>
       </div>
-      {items.length === 0 ? <p className="muted small">Hələ qeyd yoxdur.</p> : null}
+      {items.length === 0 ? <p className="muted small">{isPending ? "Yüklənir…" : "Hələ qeyd yoxdur."}</p> : null}
       {items.map((e) => {
         const change = e.changes[0];
         const c = change ? describeChange(change) : null;

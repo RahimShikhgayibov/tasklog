@@ -1,7 +1,9 @@
+import { passGate } from "./gate";
 import type {
   ActivityAction,
   ActivityPage,
   ActivitySummary,
+  CalendarEvents,
   Category,
   CompleteTaskResult,
   CreateTaskInput,
@@ -29,6 +31,8 @@ export class ApiError extends Error {
 }
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  // Only the login itself is asked of a server that may still be waking up.
+  if (!path.startsWith("/auth/")) await passGate();
   const res = await fetch(`/api${path}`, {
     ...init,
     headers: {
@@ -113,6 +117,9 @@ export const api = {
     /** "Plana qoy": today's nearest free time for this one task. 409 with a message when it cannot be. */
     place: (id: string) => request<Task>(`/tasks/${id}/place`, { method: "POST" }),
     setLock: (id: string, locked: boolean) => request<Task>(`/tasks/${id}/lock`, { method: locked ? "POST" : "DELETE" }),
+    /** The block put at a place by hand (UTC times); the server locks it. */
+    setBlock: (id: string, block: { start: string; end: string }) =>
+      request<Task>(`/tasks/${id}/block`, { method: "PUT", body: json(block) }),
     addSubTask: (id: string, title: string) =>
       request<Task>(`/tasks/${id}/subtasks`, { method: "POST", body: json({ title }) }),
     updateSubTask: (id: string, subId: string, patch: { title?: string; isDone?: boolean; order?: number }) =>
@@ -125,6 +132,18 @@ export const api = {
     /** Plans today, like the bot's /plan. */
     planToday: () => request<DayPlan>("/plan", { method: "POST" }),
     settings: () => request<PlannerSettings>("/planner/settings"),
+  },
+
+  calendar: {
+    /** The day's meetings; null when this server has no Google Calendar (404). */
+    events: async (date: string) => {
+      try {
+        return await request<CalendarEvents>(`/calendar/events${qs({ date })}`);
+      } catch (e) {
+        if (e instanceof ApiError && e.status === 404) return null;
+        throw e;
+      }
+    },
   },
 
   categories: {

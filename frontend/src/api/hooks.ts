@@ -8,6 +8,7 @@ import {
   type QueryKey,
 } from "@tanstack/react-query";
 import { buildUpdateInput, updateCachedTask, withCompleted, withPatch, withSubTaskDone } from "../lib/taskCache";
+import { dueInTodaysPlan } from "../lib/today";
 import { api, type TaskQuery } from "./client";
 import type { ActivityAction, CreateTaskInput, PlannerSettings, SaveJournalInput, Task, UpdateTaskInput } from "./types";
 
@@ -22,6 +23,7 @@ export const keys = {
   journal: ["journal"] as const,
   stats: ["stats"] as const,
   plannerSettings: ["planner-settings"] as const,
+  calendarEvents: (date: string) => ["calendar", "events", date] as const,
 };
 
 // What a change can affect, i.e. what to load again afterwards.
@@ -47,6 +49,9 @@ const TASK_WRITE = { mutationKey: ["task-write"], scope: { id: "task-write" } };
  * (While its onSettled runs, a mutation still counts as running, hence 1.)
  */
 const isLastTaskWrite = (qc: QueryClient) => qc.isMutating({ mutationKey: TASK_WRITE.mutationKey }) <= 1;
+
+/** A task write is on its way or waiting. */
+export const hasTaskWrites = (qc: QueryClient) => qc.isMutating({ mutationKey: TASK_WRITE.mutationKey }) > 0;
 
 type Snapshot = Array<[QueryKey, unknown]>;
 
@@ -85,11 +90,11 @@ export function useLogout() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: api.auth.logout,
-    onSettled: () => {
+    onSettled: async () => {
+      // An /auth/me still on its way (the server was waking up) must not log in again.
+      await qc.cancelQueries({ queryKey: keys.auth });
+      // The app then drops everything it knows of the user: see forgetUser.
       qc.setQueryData(keys.auth, false);
-      // Drop every cached task, log and journal entry (but keep the auth
-      // query itself: the app is subscribed to it).
-      qc.removeQueries({ predicate: (q) => q.queryKey[0] !== keys.auth[0] });
     },
   });
 }
@@ -119,6 +124,15 @@ const DEFAULT_SETTINGS: PlannerSettings = {
 /** The planner's settings; they change only with a deploy, so they are loaded once. */
 export const usePlannerSettings = (): PlannerSettings =>
   useQuery({ queryKey: keys.plannerSettings, queryFn: api.planner.settings, staleTime: Infinity }).data ?? DEFAULT_SETTINGS;
+
+/** The day's Google meetings. Each load asks Google, hence the long staleTime. */
+export const useCalendarEvents = (date: string, enabled: boolean) =>
+  useQuery({
+    queryKey: keys.calendarEvents(date),
+    queryFn: () => api.calendar.events(date),
+    staleTime: 5 * 60_000,
+    enabled,
+  });
 
 /**
  * The options of every task write. A plain function (not a hook) so the
@@ -178,6 +192,17 @@ export function taskWriteOptions(qc: QueryClient) {
         showNow(qc, id, (t) => ({ ...t, dueAt, plannedStart, plannedEnd })),
       onSettled: settle,
     }),
+    setBlock: mutationOptions({
+      ...TASK_WRITE,
+      mutationFn: ({ id, start, end }: { id: string; start: string; end: string }) => api.tasks.setBlock(id, { start, end }),
+      onMutate: ({ id, start, end }) =>
+        showNow(qc, id, (t) => ({ ...t, plannedStart: start, plannedEnd: end, isPlanLocked: true, dueAt: dueInTodaysPlan(t.dueAt) })),
+      // The deadline as the server set it, for a PUT waiting in the queue. Not
+      // the times: the block may have been dragged on in the meantime.
+      onSuccess: async ({ id, dueAt }) => void (await showNow(qc, id, (t) => ({ ...t, dueAt }))),
+      onError: undo,
+      onSettled: settle,
+    }),
     planToday: mutationOptions({ ...TASK_WRITE, mutationFn: () => api.planner.planToday(), onSettled: settle }),
     addSubTask: mutationOptions({
       ...TASK_WRITE,
@@ -211,6 +236,7 @@ export function useTaskMutations() {
     reopen: useMutation(o.reopen),
     setLock: useMutation(o.setLock),
     place: useMutation(o.place),
+    setBlock: useMutation(o.setBlock),
     addSubTask: useMutation(o.addSubTask),
     updateSubTask: useMutation(o.updateSubTask),
     removeSubTask: useMutation(o.removeSubTask),

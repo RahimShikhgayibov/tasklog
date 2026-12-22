@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
 import { useParams, useSearchParams } from "react-router";
 import type { TaskQuery } from "../api/client";
-import { useCategories, usePlannerSettings, usePlanToday, useTaskMutations, useTasks } from "../api/hooks";
+import { useCalendarEvents, useCategories, usePlannerSettings, usePlanToday, useTaskMutations, useTasks } from "../api/hooks";
 import type { Category, Task } from "../api/types";
 import { BottomSheet } from "../components/BottomSheet";
+import { CalendarLost } from "../components/CalendarLost";
 import { DayGrid } from "../components/DayGrid";
 import { PlusIcon, RepeatIcon, SearchIcon } from "../components/Icons";
 import { ListChips } from "../components/ListChips";
@@ -14,10 +15,16 @@ import { Segmented } from "../components/Segmented";
 import { TaskDetail } from "../components/TaskDetail";
 import { TaskRow } from "../components/TaskRow";
 import { UnplannedLine, UnplannedPanel } from "../components/UnplannedTasks";
-import { formatDayHeading, formatLongDate, todayPlanRange, todayRange, toDateKey } from "../lib/dates";
+import { formatDayHeading, formatLongDate, formatTime, todayPlanRange, todayRange, toDateKey } from "../lib/dates";
+import { blockLength, dropTimes, span } from "../lib/dayGrid";
+import { plannedMinutes } from "../lib/labels";
+import { meetingBlocks, meetingsView, readMeetings } from "../lib/meetings";
 import { emptyPlanSummary, groupToday, moveDue, todaySummary, type TodayGroups } from "../lib/today";
 import { hidePlanEmpty, isPlanEmptyHidden, readTodayView, saveTodayView } from "../lib/todayView";
+import { todayQueries } from "../lib/todayCache";
 import { usePhone } from "../lib/usePhone";
+import { usePlanDrag } from "../lib/usePlanDrag";
+import { useOffWhileWaking, useWaking } from "../lib/waking";
 
 export type TaskView = "today" | "upcoming" | "all" | "completed" | "category";
 
@@ -49,13 +56,18 @@ export function TasksPage({ view }: { view: TaskView }) {
 
   // Recomputed each render; cheap. Day boundaries are local, sent as UTC.
   const now = new Date();
-  const { start, end } = todayRange(now);
+  const { end } = todayRange(now);
+  const todays = todayQueries(now);
+
+  // The server is still waking up: this is the kept data, to look at and to complete.
+  const waking = useWaking();
+  const off = useOffWhileWaking();
 
   const base: TaskQuery = { search: search || undefined, tag };
   const openQuery: TaskQuery = useMemo(() => {
     switch (view) {
       case "today":
-        return { ...base, status: "open", dueBefore: end.toISOString() };
+        return { ...base, ...todays.open };
       case "upcoming":
         return { ...base, status: "open", dueAfter: end.toISOString() };
       case "completed":
@@ -67,7 +79,7 @@ export function TasksPage({ view }: { view: TaskView }) {
     }
   }, [view, categoryId, search, tag, toDateKey(now)]);
 
-  const doneTodayQuery: TaskQuery = { status: "completed", completedAfter: start.toISOString(), search: base.search, tag };
+  const doneTodayQuery: TaskQuery = { ...base, ...todays.done };
 
   const main = useTasks(openQuery);
   const doneToday = useTasks(doneTodayQuery, view === "today");
@@ -89,6 +101,7 @@ export function TasksPage({ view }: { view: TaskView }) {
   // The checkbox changes at once (optimistic); if the server refuses, it
   // flips back and toggleError explains why.
   const toggle = (t: Task) => {
+    m.setBlock.reset();
     if (t.isCompleted) {
       m.complete.reset();
       m.reopen.mutate(t.id);
@@ -97,7 +110,7 @@ export function TasksPage({ view }: { view: TaskView }) {
       m.complete.mutate(t.id);
     }
   };
-  const toggleError = m.complete.error ?? m.reopen.error;
+  const toggleError = m.complete.error ?? m.reopen.error ?? m.setBlock.error;
 
   const isOverdue = (t: Task) => !t.isCompleted && !!t.dueAt && new Date(t.dueAt) < now;
 
@@ -146,9 +159,34 @@ export function TasksPage({ view }: { view: TaskView }) {
   const [selfPlanned, setSelfPlanned] = useState<string | null>(null);
   const planEmpty = blocks.length === 0 && selfPlanned !== dayKey && !isPlanEmptyHidden(dayKey);
 
+  // Google's meetings; when it cannot be read, the last ones this device has kept (see keepToday).
+  const calendar = useCalendarEvents(dayKey, showPlan);
+  const { meetings, lost } = useMemo(() => {
+    const view = meetingsView(calendar.data, readMeetings(dayKey));
+    return { meetings: meetingBlocks(view.meetings, dayKey), lost: view.lost };
+  }, [calendar.data, dayKey]);
+
   const planReady = showPlan && !loading && !main.error && !planEmpty;
   const leftover = today?.overdue.filter((t) => todayPlanRange(t, now) === null) ?? [];
   const unplanned = today?.unplanned ?? [];
+
+  // Dragging into and within the grid: a block keeps its length, a card gets the task's.
+  const canDrag = !phone && !waking;
+  const drag = usePlanDrag({
+    planned: blocks,
+    meetings,
+    lengthOf: (t) => {
+      const { start, end } = todayPlanRange(t) === null ? { start: 0, end: plannedMinutes(t, settings) } : span(t);
+      return blockLength(end - start);
+    },
+    onDrop: (t, target) => {
+      const times = dropTimes(target, new Date());
+      if (t.plannedStart && Date.parse(t.plannedStart) === Date.parse(times.start)) return; // back where it was
+      m.complete.reset();
+      m.reopen.reset();
+      m.setBlock.mutate({ id: t.id, ...times });
+    },
+  });
 
   const plan = usePlanToday();
   const [noPlaceFor, setNoPlaceFor] = useState(0);
@@ -196,7 +234,11 @@ export function TasksPage({ view }: { view: TaskView }) {
             {heading.title}
           </h1>
           {/* The day as a whole: not shown while a search or a tag leaves only a part of it. */}
-          {today ? (
+          {today && waking ? (
+            <p className="day-summary" role="status">
+              Server oyanır… son görünüş {formatTime(new Date(waking))}
+            </p>
+          ) : today ? (
             <p className="day-summary">{loading || main.error || search || tag ? null : todaySummary(today, now)}</p>
           ) : null}
         </div>
@@ -219,7 +261,7 @@ export function TasksPage({ view }: { view: TaskView }) {
             <span className="muted small" role="status">
               {noPlaceFor > 0 ? `${noPlaceFor} iş üçün yer tapılmadı` : null}
             </span>
-            <button type="button" className="btn btn-outline btn-sm" disabled={plan.isPending} onClick={planToday}>
+            <button type="button" className="btn btn-outline btn-sm" title={off.title} disabled={off.disabled || plan.isPending} onClick={planToday}>
               {plan.isPending ? <span className="spinner" /> : <RepeatIcon size={14} />} Planı yenilə
             </button>
           </div>
@@ -276,13 +318,19 @@ export function TasksPage({ view }: { view: TaskView }) {
             <UnplannedLine leftover={leftover} unplanned={unplanned} categoryById={categoryById} onOpen={(t) => select(t.id)} />
           ) : null}
 
+          {showPlan && !loading && !main.error && lost ? <CalendarLost since={lost.since} /> : null}
+
           {loading ? null : today && showPlan ? (
             main.error ? null : (
               <DayGrid
                 planned={blocks}
+                meetings={meetings}
+                meetingsOld={lost !== null}
                 categoryById={categoryById}
                 selectedId={selectedId}
                 onSelect={(id) => select(id === selectedId ? null : id)}
+                drag={drag}
+                canDrag={canDrag}
               >
                 {planEmpty ? (
                   <PlanEmpty
@@ -309,7 +357,13 @@ export function TasksPage({ view }: { view: TaskView }) {
         {phone ? null : selectedId ? (
           <TaskDetail taskId={selectedId} onClose={() => select(null)} />
         ) : planReady && leftover.length + unplanned.length > 0 ? (
-          <UnplannedPanel leftover={leftover} unplanned={unplanned} categoryById={categoryById} onOpen={(t) => select(t.id)} />
+          <UnplannedPanel
+            leftover={leftover}
+            unplanned={unplanned}
+            categoryById={categoryById}
+            onOpen={(t) => select(t.id)}
+            drag={drag}
+          />
         ) : null}
       </div>
 
@@ -320,7 +374,7 @@ export function TasksPage({ view }: { view: TaskView }) {
       ) : null}
 
       {canAdd && phone ? (
-        <button type="button" className="fab" aria-label="Tapşırıq əlavə et" aria-haspopup="dialog" onClick={() => setAdding(true)}>
+        <button type="button" className="fab" aria-label="Tapşırıq əlavə et" aria-haspopup="dialog" {...off} onClick={() => setAdding(true)}>
           <PlusIcon size={24} />
         </button>
       ) : null}

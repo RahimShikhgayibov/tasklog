@@ -250,10 +250,7 @@ public sealed class TaskOperations(
         var now = clock.GetUtcNow().UtcDateTime;
         if (HasBlockToday(task, now, tz)) return new PlaceResult(PlaceOutcome.Placed, task);
 
-        var today = TimeZoneResolver.LocalDate(now, tz);
-        var dueDay = task.DueAt is { } current ? TimeZoneResolver.LocalDate(current, tz) : (DateOnly?)null;
-        if (dueDay > today) return new PlaceResult(PlaceOutcome.NotToday, task);
-        var due = dueDay == today ? task.DueAt!.Value : Telegram.BotTexts.SameTimeOn(today, task.DueAt, tz);
+        if (DueForToday(task, now, tz) is not { } due) return new PlaceResult(PlaceOutcome.NotToday, task);
 
         var wasLocked = task.IsPlanLocked;
         if (await planner.PlaceOnRequestAsync(task, due, now, tz, ct) is { } reason)
@@ -263,6 +260,47 @@ public sealed class TaskOperations(
         await db.SaveChangesAsync(ct);
         await calendar.SyncTodayAsync(now, tz, ct);
         return new PlaceResult(PlaceOutcome.Placed, task);
+    }
+
+    /// <summary>
+    /// The user put the block at this place by hand (the caller has checked the
+    /// times). It is locked, so no planning or meeting moves it. The deadline
+    /// becomes today's as with "Plana qoy". Null when the task does not exist.
+    /// </summary>
+    public async Task<PlaceResult?> SetBlockAsync(Guid id, DateTime startUtc, DateTime endUtc, TimeZoneInfo tz, CancellationToken ct)
+    {
+        var task = await FindAsync(id, ct);
+        if (task is null) return null;
+        if (task.IsCompleted) return new PlaceResult(PlaceOutcome.Completed, task);
+
+        var now = clock.GetUtcNow().UtcDateTime;
+        if (DueForToday(task, now, tz) is not { } due) return new PlaceResult(PlaceOutcome.NotToday, task);
+
+        task.DueAt = due;
+        task.PlannedStart = startUtc;
+        task.PlannedEnd = endUtc;
+        task.IsPlanLocked = true;
+        await db.SaveChangesAsync(ct);
+        await calendar.SyncTodayAsync(now, tz, ct);
+        return new PlaceResult(PlaceOutcome.Placed, task);
+    }
+
+    /// <summary>
+    /// The deadline of a task put into today's plan: as it is when it is
+    /// today; none or an earlier day becomes today, at the same clock time or
+    /// 23:59. Null when the task is for a later day.
+    /// </summary>
+    private static DateTime? DueForToday(TaskItem task, DateTime nowUtc, TimeZoneInfo tz)
+    {
+        var today = TimeZoneResolver.LocalDate(nowUtc, tz);
+        if (task.DueAt is { } due)
+        {
+            var day = TimeZoneResolver.LocalDate(due, tz);
+            if (day > today) return null;
+            if (day == today) return due;
+        }
+
+        return Telegram.BotTexts.SameTimeOn(today, task.DueAt, tz);
     }
 
     /// <summary>

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { Task } from "../api/types";
 import { overdueCount } from "../lib/today";
 import { usePhone } from "../lib/usePhone";
+import { useOffWhileWaking } from "../lib/waking";
 import { BottomSheet } from "./BottomSheet";
 import { ChevronRightIcon } from "./Icons";
 
@@ -91,14 +92,15 @@ export function OverdueBar({ tasks, onMove, onOpen }: Props) {
 }
 
 function MoveButtons({ tasks, onMove, name }: { tasks: Task[]; onMove: Props["onMove"]; name?: string }) {
+  const off = useOffWhileWaking();
   // For screen readers: which task, or that it is all of them.
   const label = (text: string) => `${text}: ${name ?? "bütün gecikənlər"}`;
   return (
     <>
-      <button type="button" className="btn btn-outline btn-sm" aria-label={label("Bu günə al")} onClick={() => onMove(tasks, 0)}>
+      <button type="button" className="btn btn-outline btn-sm" {...off} aria-label={label("Bu günə al")} onClick={() => onMove(tasks, 0)}>
         Bu günə al
       </button>
-      <button type="button" className="btn btn-outline btn-sm" aria-label={label("Sabaha")} onClick={() => onMove(tasks, 1)}>
+      <button type="button" className="btn btn-outline btn-sm" {...off} aria-label={label("Sabaha")} onClick={() => onMove(tasks, 1)}>
         Sabaha
       </button>
     </>

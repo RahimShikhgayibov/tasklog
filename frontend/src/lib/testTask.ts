@@ -26,3 +26,24 @@ export const testTask = (id: string, over: Partial<Task> = {}): Task => ({
   updatedAt: at(9, 0, 20),
   ...over,
 });
+
+/** An in-memory localStorage / sessionStorage. For tests only. */
+export function fakeStorage(initial: Record<string, string> = {}) {
+  const data = new Map(Object.entries(initial));
+  return {
+    get length() {
+      return data.size;
+    },
+    key: (i: number) => [...data.keys()][i] ?? null,
+    getItem: (k: string) => data.get(k) ?? null,
+    setItem: (k: string, v: string) => void data.set(k, v),
+    removeItem: (k: string) => void data.delete(k),
+  };
+}
+
+const fail = () => {
+  throw new Error("SecurityError");
+};
+
+/** Storage that is switched off or full: everything throws. For tests only. */
+export const brokenStorage = { length: 1, key: fail, getItem: fail, setItem: fail, removeItem: fail };

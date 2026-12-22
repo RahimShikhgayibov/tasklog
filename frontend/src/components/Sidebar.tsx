@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { NavLink } from "react-router";
 import { useCategories, useCategoryMutations, useLogout, useTaskCounts } from "../api/hooks";
 import { todayRange } from "../lib/dates";
+import { useOffWhileWaking } from "../lib/waking";
 import {
   CalendarIcon,
   ChartIcon,
@@ -61,7 +62,7 @@ export function Sidebar() {
           <NavLink key={c.id} to={`/category/${c.id}`} className={navClass}>
             <span className="swatch" style={{ background: c.color }} />
             <span className="nav-label">{c.name}</span>
-            <span className="nav-count">{counts?.byCategory[c.id] ?? 0}</span>
+            {counts ? <span className="nav-count">{counts.byCategory[c.id] ?? 0}</span> : null}
           </NavLink>
         ))}
         <AddCategory nextColor={PALETTE[categories.length % PALETTE.length] ?? "#3451D1"} />
@@ -94,12 +95,14 @@ function AddCategory({ nextColor }: { nextColor: string }) {
   const [name, setName] = useState("");
   const [color, setColor] = useState(nextColor);
   const { create } = useCategoryMutations();
+  const off = useOffWhileWaking();
 
   if (!open) {
     return (
       <button
         type="button"
         className="nav-link nav-button"
+        {...off}
         onClick={() => {
           setColor(nextColor);
           setOpen(true);

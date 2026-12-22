@@ -3,6 +3,7 @@ using Tasklog.Api.Common;
 using Tasklog.Api.Data;
 using Tasklog.Api.Domain;
 using Tasklog.Api.Features.Planner;
+using Tasklog.Api.Features.Telegram;
 
 namespace Tasklog.Api.Features.Tasks;
 
@@ -22,6 +23,7 @@ public static class TaskEndpoints
         tasks.MapPost("/{id:guid}/reopen", ReopenTask);
 
         tasks.MapPost("/{id:guid}/place", PlaceTask);
+        tasks.MapPut("/{id:guid}/block", SetBlock);
         tasks.MapPost("/{id:guid}/lock", (Guid id, TaskOperations ops, HttpContext http, CancellationToken ct) =>
             SetLock(id, true, ops, http, ct));
         tasks.MapDelete("/{id:guid}/lock", (Guid id, TaskOperations ops, HttpContext http, CancellationToken ct) =>
@@ -219,6 +221,43 @@ public static class TaskEndpoints
                     : "Bu gün boş vaxt qalmayıb",
                 result.Reason.ToString())
         };
+    }
+
+    /// <summary>
+    /// The block dragged to a place in the day view: see <see cref="TaskOperations.SetBlockAsync"/>.
+    /// It may overlap meetings and other blocks: the user sees them and decides.
+    /// "Today" is the bot's day (Telegram__TimeZone), as in the Google callback.
+    /// </summary>
+    private static async Task<IResult> SetBlock(
+        Guid id, SetBlockRequest req, TaskOperations ops, TelegramSettings telegram, TimeProvider clock, CancellationToken ct)
+    {
+        var tz = telegram.TimeZone;
+        var today = TimeZoneResolver.LocalDate(clock.GetUtcNow().UtcDateTime, tz);
+        var (start, end) = (req.Start.UtcDateTime, req.End.UtcDateTime);
+        var minutes = (end - start).TotalMinutes;
+
+        const string field = "block";
+        var validation = new Validation();
+        if (start >= end)
+            validation.Require(false, field, "Başlanğıc sondan əvvəl olmalıdır.");
+        else if (minutes is < Validation.MinEstimateMinutes or > Validation.MaxEstimateMinutes)
+            validation.Require(false, field, $"Müddət {Validation.MinEstimateMinutes}–{Validation.MaxEstimateMinutes} dəqiqə olmalıdır.");
+        else if (!OnStep(start) || !OnStep(end))
+            validation.Require(false, field, "Vaxt 5 dəqiqəlik addımla olmalıdır.");
+        else if (start < TimeZoneResolver.StartOfDayUtc(today, tz) || end > TimeZoneResolver.StartOfDayUtc(today.AddDays(1), tz))
+            validation.Require(false, field, "Blok yalnız bu günə qoyula bilər.");
+        if (!validation.IsValid) return validation.ToResult();
+
+        var result = await ops.SetBlockAsync(id, start, end, tz, ct);
+        return result?.Outcome switch
+        {
+            null => Results.NotFound(),
+            TaskOperations.PlaceOutcome.Placed => Results.Ok(result.Task.ToDto()),
+            TaskOperations.PlaceOutcome.Completed => Conflict("Bu iş artıq tamamlanıb"),
+            _ => Conflict("Bu iş bu günə aid deyil")
+        };
+
+        static bool OnStep(DateTime t) => t.Ticks % TimeSpan.FromMinutes(5).Ticks == 0;
     }
 
     private static async Task<IResult> SetLock(Guid id, bool locked, TaskOperations ops, HttpContext http, CancellationToken ct) =>

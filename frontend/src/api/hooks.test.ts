@@ -19,6 +19,7 @@ vi.mock("./client", () => ({
       complete: server.endpoint("complete"),
       reopen: server.endpoint("reopen"),
       place: server.endpoint("place"),
+      setBlock: server.endpoint("setBlock"),
       get: server.endpoint("get"),
       list: server.endpoint("list"),
     },
@@ -119,6 +120,22 @@ describe("task writes", () => {
 
     expect(server.calls.map((c) => c.name)).toEqual(["place", "update", "update"]);
     expect(server.calls[2]!.args[1]).toMatchObject({ dueAt: "2026-12-22T19:59:00Z", description: "Qeyd", priority: "High" });
+  });
+
+  it("a dropped block shows at its new place, locked, and goes back if the server refuses", async () => {
+    const listKey = keys.taskList({ status: "open" });
+    const before = task({ dueAt: "2030-01-01T10:00:00Z", plannedStart: "2026-12-22T06:00:00Z", plannedEnd: "2026-12-22T06:30:00Z" });
+    qc.setQueryData(listKey, [before]);
+    const to = { start: "2026-12-22T08:05:00.000Z", end: "2026-12-22T08:35:00.000Z" };
+
+    const drop = new MutationObserver(qc, taskWriteOptions(qc).setBlock).mutate({ id: "t1", ...to }).catch((e: Error) => e.message);
+    await tick();
+    expect(server.calls.map((c) => [c.name, ...c.args])).toEqual([["setBlock", "t1", to]]);
+    expect(qc.getQueryData<Task[]>(listKey)![0]).toMatchObject({ plannedStart: to.start, plannedEnd: to.end, isPlanLocked: true });
+
+    server.calls[0]!.fail(new Error("Bu iş artıq tamamlanıb"));
+    expect(await drop).toBe("Bu iş artıq tamamlanıb");
+    expect(qc.getQueryData<Task[]>(listKey)![0]).toEqual(before);
   });
 
   it("untick right after tick reaches the server in that order", async () => {
