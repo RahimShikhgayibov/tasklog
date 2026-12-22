@@ -1,13 +1,16 @@
 import { isSameDay } from "date-fns";
 import type { CSSProperties } from "react";
 import type { Area, Category, Task, TaskCounts } from "../api/types";
-import { isEndOfDay, todayPlanRange } from "./dates";
+import { formatTime, isEndOfDay, todayPlanRange } from "./dates";
 import { groupToday, isFromEarlierDay, ofThem } from "./today";
 
 /** The categories whose colors have tokens of their own, light and dark. */
 const TONES: Record<string, string> = { "#db2777": "health", "#4d7c0f": "sport", "#c2410c": "study" };
 
-/** The four colors of an area, all from its category's color: --a, --a-soft, --a-ink, --a-tint. */
+/**
+ * The four colors of an area, all from its category's color: --a, --a-soft, --a-ink, --a-tint.
+ * For a color without tokens, styles.css makes --a from --a-base: lighter in dark mode.
+ */
 export function areaTone(color: string): CSSProperties {
   const name = TONES[color.toLowerCase()];
   const tone = name
@@ -18,7 +21,7 @@ export function areaTone(color: string): CSSProperties {
         "--a-tint": `var(--area-${name}-tint)`,
       }
     : {
-        "--a": color,
+        "--a-base": color,
         "--a-soft": `color-mix(in srgb, ${color} 14%, var(--surface))`,
         "--a-ink": `color-mix(in srgb, ${color} 70%, var(--ink))`,
         "--a-tint": `color-mix(in srgb, ${color} 40%, var(--surface))`,
@@ -56,16 +59,28 @@ export function areaToday(tasks: Task[], now = new Date()): DoneOfTotal & { rows
   const today = [...planned.filter((t) => !isFromEarlierDay(t, now)), ...unplanned, ...done];
   const byTime = (a: Task, b: Task) =>
     // Two without a time: Infinity - Infinity is NaN, so on to the age, which completing does not change.
-    timeOfDay(a, now) - timeOfDay(b, now) || a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id);
+    sortKey(a, now) - sortKey(b, now) || a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id);
   return { rows: [...overdue, ...today.sort(byTime)], done: done.length, total: today.length };
 }
 
-/** The start of the plan block, else the deadline's hour; without either, after all others. */
-function timeOfDay(t: Task, now: Date): number {
-  if (todayPlanRange(t, now)) return Date.parse(t.plannedStart!);
-  if (!t.dueAt) return Infinity;
-  const due = new Date(t.dueAt);
+/** Today's time of a task: the start of its plan block, else the deadline's hour. Completing does not change it. */
+function plannedTime(t: Task, now: Date): Date | null {
+  if (todayPlanRange(t, now)) return new Date(t.plannedStart!);
+  const due = t.dueAt ? new Date(t.dueAt) : null;
+  return due && isSameDay(due, now) && !isEndOfDay(due) ? due : null;
+}
+
+/** By the time that is shown; without one, after all others. */
+function sortKey(t: Task, now: Date): number {
+  const time = plannedTime(t, now);
+  if (time) return time.getTime();
   // Completed today, due on an earlier day: stays above today's tasks.
-  if (due < now && !isSameDay(due, now)) return due.getTime();
-  return isSameDay(due, now) && !isEndOfDay(due) ? due.getTime() : Infinity;
+  const due = t.dueAt ? new Date(t.dueAt) : null;
+  return due && due < now && !isSameDay(due, now) ? due.getTime() : Infinity;
+}
+
+/** The time in an area's row, "14:00" or nothing. Not when it was completed: the rows are in this order. */
+export function areaRowTime(t: Task, now = new Date()): string {
+  const time = plannedTime(t, now);
+  return time ? formatTime(time) : "";
 }

@@ -547,7 +547,12 @@ button.overdue-bar { padding-right: 16px; cursor: pointer; }
 .history-mini-row > .mono { width: 44px; flex: none; padding-top: 1px; }
 
 /* ---------- areas ---------- */
-/* --a, --a-soft, --a-ink, --a-tint are set on the area's own element. */
+/* --a, --a-soft, --a-ink, --a-tint are set on the area's own element (lib/areas.ts: areaTone).
+   A color without tokens comes as --a-base; a dark one could not be seen on the dark surface. */
+[style*="--a-base"] { --a: var(--a-base); }
+@media (prefers-color-scheme: dark) {
+  [style*="--a-base"] { --a: color-mix(in srgb, var(--a-base) 60%, #fff); }
+}
 .text-link {
   display: inline-flex; align-items: center; gap: 6px; min-height: 40px; font-size: 14px; font-weight: 500; color: var(--accent-ink);
   text-decoration: none;

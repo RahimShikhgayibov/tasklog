@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Area, TaskCounts } from "../api/types";
-import { areaCount, areasSummary, areaToday, areaTone, plainCategories } from "./areas";
+import { areaCount, areaRowTime, areasSummary, areaToday, areaTone, plainCategories } from "./areas";
 import { at, testTask } from "./testTask";
 
 const now = new Date(at(12));
@@ -22,9 +22,9 @@ describe("areaTone", () => {
     });
   });
 
-  it("any other color is mixed", () => {
+  it("any other color is mixed; --a itself is made in styles.css", () => {
     expect(areaTone("#0F766E")).toEqual({
-      "--a": "#0F766E",
+      "--a-base": "#0F766E",
       "--a-soft": "color-mix(in srgb, #0F766E 14%, var(--surface))",
       "--a-ink": "color-mix(in srgb, #0F766E 70%, var(--ink))",
       "--a-tint": "color-mix(in srgb, #0F766E 40%, var(--surface))",
@@ -57,6 +57,14 @@ describe("areaToday", () => {
     const after = open.map((t) => (t.title === title ? { ...t, isCompleted: true, completedAt: at(12) } : t));
     expect(titles(after)).toEqual(order);
     expect(areaToday(after, now)).toMatchObject({ done: 1, total: 5 });
+  });
+
+  it("the rows show the time they are sorted by: a block's start, else the deadline's hour", () => {
+    const times = ["", "15:00", "10:00", "14:00", "16:00", "", ""];
+    const done = open.map((t) => ({ ...t, isCompleted: true, completedAt: at(12, 34) }));
+    expect(areaToday(open, now).rows.map((t) => areaRowTime(t, now))).toEqual(times);
+    expect(order.map((title) => areaRowTime(done.find((t) => t.title === title)!, now))).toEqual(times);
+    expect(areaRowTime(testTask("dünən 18:00", { dueAt: at(18, 0, 21) }), now)).toBe(""); // another day's hour
   });
 
   it("a completed overdue task counts, and stays above today's", () => {

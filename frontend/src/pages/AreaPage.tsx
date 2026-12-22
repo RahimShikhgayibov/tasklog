@@ -9,8 +9,8 @@ import { ConfirmDialog } from "../components/ConfirmDialog";
 import { ErrorBox } from "../components/ErrorBox";
 import { CheckIcon, MoreIcon } from "../components/Icons";
 import { TaskDetail } from "../components/TaskDetail";
-import { areaToday, areaTone } from "../lib/areas";
-import { lateLabel, rowTime } from "../lib/today";
+import { areaRowTime, areaToday, areaTone } from "../lib/areas";
+import { lateLabel } from "../lib/today";
 import { todayQueries } from "../lib/todayCache";
 import { usePhone } from "../lib/usePhone";
 import { useOffWhileWaking } from "../lib/waking";
@@ -153,8 +153,7 @@ function AreaRow({ task, now, selected, onSelect, onToggle }: RowProps) {
         <span className={done ? "check round checked" : "check round"}>{done ? <CheckIcon size={12} strokeWidth={3} /> : null}</span>
       </button>
       <button type="button" className="area-row-main" onClick={onSelect} aria-pressed={selected}>
-        {/* A plan block's start only: the column has room for one time. */}
-        <span className="area-row-time">{rowTime(task, true, now).slice(0, 5)}</span>
+        <span className="area-row-time">{areaRowTime(task, now)}</span>
         <span className="area-row-title">{task.title}</span>
         <span className="area-row-meta">{lateLabel(task, now)}</span>
       </button>
