@@ -27,6 +27,22 @@
   --good-ink: #1e6b43;
   --recur-ink: #0f766e;
 
+  /* Task kinds and the day plan. Tokens bound to another one follow it into dark mode. */
+  --focus-bg: var(--accent-soft);
+  --focus-ink: var(--accent-ink);
+  --focus-line: var(--accent-soft-strong);
+  --quick-bg: #fbf3e2;
+  --quick-ink: var(--med-ink);
+  --quick-line: #efd9a8;
+  --meeting-bg: var(--low-bg);
+  --meeting-ink: var(--low-ink);
+  --meeting-line: #dadde2;
+  --personal-bg: #e6f3f1;
+  --personal-ink: var(--recur-ink);
+  --personal-line: #bfe0da;
+  --now: var(--high-ink);
+  --grid-line: #ecece7;
+
   --radius: 12px;
   --radius-lg: 16px;
   --font: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -62,6 +78,13 @@
     --good-bg: #173326;
     --good-ink: #7fd3a5;
     --recur-ink: #5fd0c3;
+
+    --quick-bg: var(--med-bg);
+    --quick-line: #5a4718;
+    --meeting-line: #383b40;
+    --personal-bg: #173330;
+    --personal-line: #24504a;
+    --grid-line: #26282b;
     color-scheme: dark;
   }
 }
@@ -240,6 +263,8 @@ a { color: var(--accent-ink); }
 .pill-high { background: var(--high-bg); color: var(--high-ink); }
 .pill-medium { background: var(--med-bg); color: var(--med-ink); }
 .pill-low { background: var(--low-bg); color: var(--low-ink); }
+.kind-deep { color: var(--focus-ink); flex: none; }
+.kind-quick { color: var(--quick-ink); flex: none; }
 .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex: none; }
 
 .progress-line { display: flex; align-items: center; gap: 12px; }

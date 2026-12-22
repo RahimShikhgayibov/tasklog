@@ -5,6 +5,7 @@ import { formatDue } from "../lib/dates";
 import { kindLabel, priorityLabel, recurrenceLabel } from "../lib/labels";
 import { parseQuickAdd } from "../lib/quickAdd";
 import { PlusIcon } from "./Icons";
+import { KindIcon } from "./KindIcon";
 
 interface Props {
   /** Defaults applied when the line itself doesn't say (e.g. the current category page). */
@@ -84,7 +85,12 @@ export function QuickAdd({ defaults, onCreated }: Props) {
             </span>
           ) : null}
           {parsed.recurrence ? <span className="chip-static">{recurrenceLabel(parsed.recurrence)}</span> : null}
-          {parsed.kind ? <span className="chip-static">{kindLabel(parsed.kind)}</span> : null}
+          {parsed.kind ? (
+            <span className="chip-static">
+              <KindIcon kind={parsed.kind} size={12} />
+              {kindLabel(parsed.kind)}
+            </span>
+          ) : null}
           {parsed.estimateMinutes ? <span className="chip-static">~{parsed.estimateMinutes} dəq</span> : null}
           {parsed.tags.map((t) => (
             <span key={t} className="chip-static tag-text">

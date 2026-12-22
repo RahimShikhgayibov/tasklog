@@ -3,7 +3,7 @@
 
 export type Priority = "Low" | "Medium" | "High";
 export type Recurrence = "None" | "Daily" | "Weekdays" | "Weekly" | "Monthly";
-/** ⚡ Vacib iş / 🎯 Dərin fokus — how the day planner treats a task. */
+/** Quick = Vacib iş, Deep = Dərin fokus — how the day planner treats a task. */
 export type TaskKind = "Quick" | "Deep";
 export type ActivityAction = "Created" | "Updated" | "Completed" | "Reopened" | "Deleted";
 export type ActivityEntityType = "Task" | "SubTask";
@@ -31,7 +31,7 @@ export interface Task {
   createdAt: string;
   updatedAt: string;
   kind: TaskKind;
-  /** Minutes, 5–480; null = the kind's default (🎯 90, ⚡ 30). */
+  /** Minutes, 5–480; null = the kind's default (Deep 90, Quick 30). */
   estimateMinutes: number | null;
   /** The day planner's block (UTC); set only by the planner (Telegram /plan, 08:30). */
   plannedStart: string | null;

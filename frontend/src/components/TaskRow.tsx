@@ -1,6 +1,7 @@
 import type { Category, Priority, Task } from "../api/types";
 import { formatDue, formatTime, todayPlanRange } from "../lib/dates";
 import { priorityLabel, recurrenceLabel } from "../lib/labels";
+import { KindIcon } from "./KindIcon";
 import { CheckIcon, ClockIcon, RepeatIcon, SubtaskIcon } from "./Icons";
 
 export function PriorityPill({ priority }: { priority: Priority }) {
@@ -47,7 +48,7 @@ export function TaskRow({ task, category, selected, overdue, onSelect, onToggle 
         <span className="task-meta">
           {task.kind === "Deep" ? (
             <span className="meta-item" title="Dərin fokus" aria-label="Dərin fokus">
-              🎯
+              <KindIcon kind="Deep" size={13} />
             </span>
           ) : null}
           <PriorityPill priority={task.priority} />

@@ -15,15 +15,12 @@ export const RECURRENCES: { value: Recurrence; label: string }[] = [
   { value: "Monthly", label: "Hər ay" },
 ];
 
-export const KINDS: { value: TaskKind; label: string; icon: string; defaultMinutes: number }[] = [
-  { value: "Quick", label: "Vacib iş", icon: "⚡", defaultMinutes: 30 },
-  { value: "Deep", label: "Dərin fokus", icon: "🎯", defaultMinutes: 90 },
+export const KINDS: { value: TaskKind; label: string; defaultMinutes: number }[] = [
+  { value: "Quick", label: "Vacib iş", defaultMinutes: 30 },
+  { value: "Deep", label: "Dərin fokus", defaultMinutes: 90 },
 ];
 
-export const kindLabel = (k: TaskKind) => {
-  const kind = KINDS.find((x) => x.value === k);
-  return kind ? `${kind.icon} ${kind.label}` : k;
-};
+export const kindLabel = (k: TaskKind) => KINDS.find((x) => x.value === k)?.label ?? k;
 
 /** The estimate the planner uses when none is set. */
 export const defaultMinutes = (k: TaskKind) => KINDS.find((x) => x.value === k)?.defaultMinutes ?? 30;

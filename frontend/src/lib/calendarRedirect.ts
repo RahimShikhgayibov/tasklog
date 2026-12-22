@@ -25,7 +25,7 @@ export function calendarNotice(search: string): CalendarNotice | null {
 
 export function calendarNoticeText(notice: CalendarNotice): string {
   return notice === "connected"
-    ? "✅ Google Calendar qoşuldu. Planın blokları təqvimdə görünəcək."
+    ? "Google Calendar qoşuldu. Planın blokları təqvimdə görünəcək."
     : "Google Calendar-a icazə verilmədi. Yenidən cəhd üçün Telegram-da /calendar yaz.";
 }
 
