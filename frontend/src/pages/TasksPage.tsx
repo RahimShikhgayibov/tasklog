@@ -201,8 +201,14 @@ export function TasksPage({ view }: { view: TaskView }) {
           )}
         </section>
 
-        {selectedId ? <TaskDetail taskId={selectedId} onClose={() => select(null)} /> : null}
+        {selectedId && !phone ? <TaskDetail taskId={selectedId} onClose={() => select(null)} /> : null}
       </div>
+
+      {selectedId && phone ? (
+        <BottomSheet label="Tapşırıq detalları" onClose={() => select(null)}>
+          <TaskDetail taskId={selectedId} onClose={() => select(null)} />
+        </BottomSheet>
+      ) : null}
 
       {canAdd && phone ? (
         <button type="button" className="fab" aria-label="Tapşırıq əlavə et" aria-haspopup="dialog" onClick={() => setAdding(true)}>
