@@ -6,7 +6,7 @@ import type { CalendarEvents, Task } from "../api/types";
 import { readMeetings } from "./meetings";
 import { at, brokenStorage, fakeStorage, testTask } from "./testTask";
 import { clearTodayCache, keepToday, readTodayCache, saveTodayCache, todayQueries, type TodayCache } from "./todayCache";
-import { forgetUser, serverAwake, startWaking } from "./waking";
+import { forgetUser, serverAwake, startWaking, stillWaiting, warnBeforeLeaving } from "./waking";
 
 const KEY = "tasklog.todayCache";
 const now = new Date(at(10, 40));
@@ -119,9 +119,11 @@ describe("while the server wakes up", () => {
     await tick();
     expect(shown().isCompleted).toBe(true);
     expect(sent).toEqual([]);
+    expect(qc.isMutating()).toBe(1); // "1 dəyişiklik gözləyir"
 
     serverAwake(qc);
     await tick();
+    expect(qc.isMutating()).toBe(0);
     expect(sent).toEqual(["POST /api/tasks/a/complete"]);
     expect(shown().isCompleted).toBe(true);
   });
@@ -152,5 +154,24 @@ describe("while the server wakes up", () => {
     expect(qc.isMutating()).toBe(0);
     expect(qc.getQueryCache().getAll()).toEqual([]);
     expect(localStorage.length).toBe(1); // only how "Bu gün" is shown
+  });
+});
+
+describe("changes that wait for the server", () => {
+  it("count from when they are made while waking until the last one is sent", () => {
+    expect(stillWaiting(false, true, 0)).toBe(false); // waking, nothing changed
+    expect(stillWaiting(false, true, 2)).toBe(true);
+    expect(stillWaiting(true, false, 1)).toBe(true); // awake, one still on its way
+    expect(stillWaiting(true, false, 0)).toBe(false);
+    expect(stillWaiting(false, false, 1)).toBe(false); // an ordinary change
+  });
+
+  it("closing the page asks first, and no longer once they are gone", () => {
+    const page = new EventTarget();
+    const leave = () => page.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+    const stop = warnBeforeLeaving(page);
+    expect(leave()).toBe(false); // prevented: the browser asks
+    stop();
+    expect(leave()).toBe(true);
   });
 });
