@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Tasklog.Api.Common;
 using Tasklog.Api.Data;
 using Tasklog.Api.Domain;
+using Tasklog.Api.Features.Planner;
 
 namespace Tasklog.Api.Features.Tasks;
 
@@ -20,6 +21,7 @@ public static class TaskEndpoints
         tasks.MapPost("/{id:guid}/complete", CompleteTask);
         tasks.MapPost("/{id:guid}/reopen", ReopenTask);
 
+        tasks.MapPost("/{id:guid}/place", PlaceTask);
         tasks.MapPost("/{id:guid}/lock", (Guid id, TaskOperations ops, HttpContext http, CancellationToken ct) =>
             SetLock(id, true, ops, http, ct));
         tasks.MapDelete("/{id:guid}/lock", (Guid id, TaskOperations ops, HttpContext http, CancellationToken ct) =>
@@ -201,12 +203,30 @@ public static class TaskEndpoints
     private static async Task<IResult> ReopenTask(Guid id, TaskOperations ops, CancellationToken ct) =>
         await ops.ReopenAsync(id, ct) is { } task ? Results.Ok(task.ToDto()) : Results.NotFound();
 
+    /// <summary>"Plana qoy": see <see cref="TaskOperations.PlaceOnRequestAsync"/>.</summary>
+    private static async Task<IResult> PlaceTask(Guid id, TaskOperations ops, HttpContext http, CancellationToken ct)
+    {
+        var result = await ops.PlaceOnRequestAsync(id, TimeZoneResolver.Resolve(http), ct);
+        return result?.Outcome switch
+        {
+            null => Results.NotFound(),
+            TaskOperations.PlaceOutcome.Placed => Results.Ok(result.Task.ToDto()),
+            TaskOperations.PlaceOutcome.Completed => Conflict("Bu iş artıq tamamlanıb"),
+            TaskOperations.PlaceOutcome.NotToday => Conflict("Bu iş bu günə aid deyil"),
+            _ => Conflict(
+                result.Reason == UnplannedReason.NoTimeBeforeDeadline
+                    ? "Bu gün son tarixdən əvvəl boş vaxt qalmayıb"
+                    : "Bu gün boş vaxt qalmayıb",
+                result.Reason.ToString())
+        };
+    }
+
     private static async Task<IResult> SetLock(Guid id, bool locked, TaskOperations ops, HttpContext http, CancellationToken ct) =>
         await ops.SetPlanLockAsync(id, locked, TimeZoneResolver.Resolve(http), ct) switch
         {
             null => Results.NotFound(),
             { Task: { } task } => Results.Ok(task.ToDto()),
-            _ => Conflict("Bu işin planda vaxtı yoxdur.")
+            _ => Conflict("Bu işin planda vaxtı yoxdur")
         };
 
     /// <summary>409 with a message the web shows as it is; <paramref name="reason"/> is for code.</summary>

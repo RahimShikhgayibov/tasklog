@@ -220,6 +220,42 @@ public sealed class TaskOperations(
         task.PlannedStart is { } start && task.PlannedEnd is not null
         && TimeZoneResolver.LocalDate(start, tz) == TimeZoneResolver.LocalDate(nowUtc, tz);
 
+    public enum PlaceOutcome { Placed, Completed, NotToday, NoRoom }
+
+    /// <param name="Reason">Why there is no room (<see cref="PlaceOutcome.NoRoom"/> only).</param>
+    public sealed record PlaceResult(PlaceOutcome Outcome, TaskItem Task, UnplannedReason? Reason = null);
+
+    /// <summary>
+    /// "Plana qoy": the user puts one task into today's plan (see
+    /// <see cref="DayPlanService.PlaceOnRequestAsync"/>). A task without a
+    /// deadline, or due before today, becomes today's: at the same clock time,
+    /// or 23:59. The block is not locked. No room: nothing is saved. A task
+    /// that already has a block today keeps it. Null when it does not exist.
+    /// </summary>
+    public async Task<PlaceResult?> PlaceOnRequestAsync(Guid id, TimeZoneInfo tz, CancellationToken ct)
+    {
+        var task = await FindAsync(id, ct);
+        if (task is null) return null;
+        if (task.IsCompleted) return new PlaceResult(PlaceOutcome.Completed, task);
+
+        var now = clock.GetUtcNow().UtcDateTime;
+        if (HasBlockToday(task, now, tz)) return new PlaceResult(PlaceOutcome.Placed, task);
+
+        var today = TimeZoneResolver.LocalDate(now, tz);
+        var dueDay = task.DueAt is { } current ? TimeZoneResolver.LocalDate(current, tz) : (DateOnly?)null;
+        if (dueDay > today) return new PlaceResult(PlaceOutcome.NotToday, task);
+        var due = dueDay == today ? task.DueAt!.Value : Telegram.BotTexts.SameTimeOn(today, task.DueAt, tz);
+
+        var wasLocked = task.IsPlanLocked;
+        if (await planner.PlaceOnRequestAsync(task, due, now, tz, ct) is { } reason)
+            return new PlaceResult(PlaceOutcome.NoRoom, task, reason);
+        if (wasLocked) task.IsPlanLocked = false; // left over from an earlier day's block
+
+        await db.SaveChangesAsync(ct);
+        await calendar.SyncTodayAsync(now, tz, ct);
+        return new PlaceResult(PlaceOutcome.Placed, task);
+    }
+
     /// <summary>
     /// "Kilidlə" / "Kilidi aç": fixes the task's block at its time, or lets the
     /// planner move it again; logged in the history. Null when the task does

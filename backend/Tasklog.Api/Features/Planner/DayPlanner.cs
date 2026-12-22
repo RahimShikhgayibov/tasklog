@@ -21,7 +21,8 @@ public sealed record PlanInput(
     IReadOnlyList<PlanTask> Tasks,
     IReadOnlyList<(DateTime StartUtc, DateTime EndUtc)> Busy,
     PlannerOptions Options,
-    Guid? OnlyTaskId = null);
+    Guid? OnlyTaskId = null,
+    bool OnRequest = false);
 
 public sealed record PlannedBlock(Guid TaskId, DateTime StartUtc, DateTime EndUtc);
 
@@ -72,6 +73,10 @@ public sealed record DayPlan(IReadOnlyList<PlannedBlock> Blocks, IReadOnlyList<U
 /// other block of the day stays exactly as it is and counts toward the daily
 /// limit, and tasks without a block are left alone (not even listed as
 /// unplanned). Used when one task's kind, estimate or deadline changes.
+///
+/// <see cref="PlanInput.OnRequest"/> goes with it for "Plana qoy": the user
+/// asked for this task, so it may be Adi, the daily limit does not apply, and
+/// it takes the nearest free time in its kind's hours.
 /// </summary>
 public static class DayPlanner
 {
@@ -94,7 +99,7 @@ public static class DayPlanner
             HasBlockToday(t) && (t.Locked || t.Kind == TaskKind.Normal || (input.OnlyTaskId is { } only && t.Id != only));
 
         bool IsCandidate(PlanTask t) =>
-            t.Kind != TaskKind.Normal && t.DueUtc is { } due && due < dayEnd && (input.OnlyTaskId is not { } only || t.Id == only);
+            (t.Kind != TaskKind.Normal || input.OnRequest) && t.DueUtc is { } due && due < dayEnd && (input.OnlyTaskId is not { } only || t.Id == only);
 
         var ranked = input.Tasks
             .Where(t => Pinned(t) || IsCandidate(t))
@@ -121,7 +126,7 @@ public static class DayPlanner
 
         foreach (var t in ranked.Where(t => !Kept(t)))
         {
-            if (used[t.Kind] < o.MaxPerDay(t.Kind))
+            if (input.OnRequest || used[t.Kind] < o.MaxPerDay(t.Kind))
             {
                 selected.Add(t.Id);
                 used[t.Kind]++;
@@ -175,7 +180,7 @@ public static class DayPlanner
         foreach (var t in toPlace)
         {
             var length = TimeSpan.FromMinutes(t.EstimateMinutes ?? o.DefaultMinutes(t.Kind));
-            var windows = o.Windows(t.Kind);
+            var windows = input.OnRequest ? o.WindowsByTime(t.Kind) : o.Windows(t.Kind);
             var deadline = Deadline(t);
 
             if (FindSlot(windows, length, Break(t), deadline) is { } start)
