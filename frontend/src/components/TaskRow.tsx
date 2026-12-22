@@ -1,8 +1,9 @@
 import type { Category, Task } from "../api/types";
+import { usePlannerSettings } from "../api/hooks";
 import { todayPlanRange } from "../lib/dates";
-import { defaultMinutes, kindLabel, recurrenceLabel } from "../lib/labels";
+import { kindLabel, plannedMinutes, recurrenceLabel } from "../lib/labels";
 import { lateLabel, rowTime } from "../lib/today";
-import { CheckIcon, RepeatIcon, SubtaskIcon } from "./Icons";
+import { CheckIcon, LockIcon, RepeatIcon, SubtaskIcon } from "./Icons";
 import { KindIcon } from "./KindIcon";
 
 interface Props {
@@ -22,11 +23,13 @@ interface Props {
  * goes under it (same markup, see "task rows" in styles.css).
  */
 export function TaskRow({ task, category, selected, overdue, onToday = false, onSelect, onToggle }: Props) {
+  const settings = usePlannerSettings();
   const done = task.isCompleted;
   const doneSubs = task.subTasks.filter((s) => s.isDone).length;
   const time = rowTime(task, onToday);
   const lateSince = lateLabel(task);
-  const late = overdue && !(onToday && todayPlanRange(task)); // a plan block is not a deadline
+  const block = onToday && !done && todayPlanRange(task) !== null;
+  const late = overdue && !block; // a plan block is not a deadline
 
   return (
     <div className={`task-row${done ? " done" : ""}${selected ? " selected" : ""}`}>
@@ -61,7 +64,7 @@ export function TaskRow({ task, category, selected, overdue, onToday = false, on
           <span className="meta-item meta-kind" title={kindLabel(task.kind)}>
             <KindIcon kind={task.kind} />
             <span className="sr-only">{kindLabel(task.kind)}, </span>
-            {task.estimateMinutes ?? defaultMinutes(task.kind)} dəq
+            {plannedMinutes(task, settings)} dəq
           </span>
           <span className="meta-item meta-category" title={category?.name}>
             {category ? (
@@ -72,7 +75,15 @@ export function TaskRow({ task, category, selected, overdue, onToday = false, on
               </>
             ) : null}
           </span>
-          <span className={late ? "meta-time overdue" : "meta-time"}>{time}</span>
+          <span className={late ? "meta-time overdue" : "meta-time"}>
+            {block && task.isPlanLocked ? (
+              <>
+                <LockIcon size={12} />
+                <span className="sr-only">kilidli, </span>
+              </>
+            ) : null}
+            {time}
+          </span>
         </span>
       </button>
     </div>

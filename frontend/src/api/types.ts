@@ -3,8 +3,8 @@
 
 export type Priority = "Low" | "Medium" | "High";
 export type Recurrence = "None" | "Daily" | "Weekdays" | "Weekly" | "Monthly";
-/** Quick = Vacib iş, Deep = Dərin fokus — how the day planner treats a task. */
-export type TaskKind = "Quick" | "Deep";
+/** Quick = Vacib iş, Deep = Dərin fokus, Normal = Adi (never planned automatically) — how the day planner treats a task. */
+export type TaskKind = "Quick" | "Deep" | "Normal";
 export type ActivityAction = "Created" | "Updated" | "Completed" | "Reopened" | "Deleted";
 export type ActivityEntityType = "Task" | "SubTask";
 
@@ -31,11 +31,13 @@ export interface Task {
   createdAt: string;
   updatedAt: string;
   kind: TaskKind;
-  /** Minutes, 5–480; null = the kind's default (Deep 90, Quick 30). */
+  /** Minutes, 5–480; null = the kind's default (see PlannerSettings). */
   estimateMinutes: number | null;
-  /** The day planner's block (UTC); set only by the planner (Telegram /plan, 08:30). */
+  /** The task's block in the day plan (UTC); set only by the server's planner. */
   plannedStart: string | null;
   plannedEnd: string | null;
+  /** The block is fixed at its time. Changes only through the lock endpoints. */
+  isPlanLocked: boolean;
 }
 
 export interface CreateTaskInput {
@@ -62,6 +64,22 @@ export interface UpdateTaskInput {
   kind: TaskKind;
   /** null is sent as "leave as is" (the server keeps the current value). */
   estimateMinutes: number | null;
+}
+
+export type UnplannedReason = "DailyLimit" | "NoFreeTime" | "NoTimeBeforeDeadline" | "RemovedInCalendar";
+
+/** The answer to POST /api/plan. */
+export interface DayPlan {
+  day: string; // yyyy-MM-dd
+  blocks: { taskId: string; start: string; end: string }[];
+  unplanned: { taskId: string; reason: UnplannedReason }[];
+}
+
+export interface PlannerSettings {
+  /** The focus window, "HH:mm" local. */
+  focusStart: string;
+  focusEnd: string;
+  defaultMinutes: { deep: number; quick: number; normal: number };
 }
 
 export interface CompleteTaskResult {

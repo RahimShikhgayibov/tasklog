@@ -15,6 +15,7 @@ public sealed class PlannerOptions
 {
     public int DeepDefaultMinutes { get; set; } = 90;
     public int QuickDefaultMinutes { get; set; } = 30;
+    public int NormalDefaultMinutes { get; set; } = 30;
 
     public int MaxDeepPerDay { get; set; } = 2;
     public int MaxQuickPerDay { get; set; } = 3;
@@ -22,7 +23,7 @@ public sealed class PlannerOptions
     /// <summary>Free time after a 🎯 block.</summary>
     public int BreakAfterDeepMinutes { get; set; } = 15;
 
-    /// <summary>Free time after a ⚡ block (so between two of them).</summary>
+    /// <summary>Free time after a ⚡ or an Adi block (so between two of them).</summary>
     public int BreakAfterQuickMinutes { get; set; } = 5;
 
     /// <summary>Kept free before and after a busy interval (a meeting).</summary>
@@ -37,13 +38,32 @@ public sealed class PlannerOptions
     /// <summary>15–18 first, so calls and the bank land in office hours; 10–15 last, in the gaps the 🎯 blocks leave.</summary>
     public string QuickWindows { get; set; } = "15:00-18:00, 09:00-10:00, 18:00-21:00, 10:00-15:00";
 
-    public int DefaultMinutes(TaskKind kind) => kind == TaskKind.Deep ? DeepDefaultMinutes : QuickDefaultMinutes;
+    /// <summary>Only for "Plana qoy": an Adi task is never planned automatically.</summary>
+    public string NormalWindows { get; set; } = "09:00-21:00";
 
-    public int MaxPerDay(TaskKind kind) => kind == TaskKind.Deep ? MaxDeepPerDay : MaxQuickPerDay;
+    public int DefaultMinutes(TaskKind kind) => kind switch
+    {
+        TaskKind.Deep => DeepDefaultMinutes,
+        TaskKind.Normal => NormalDefaultMinutes,
+        _ => QuickDefaultMinutes
+    };
+
+    /// <summary>An Adi task is only in the plan because the user put it there, so it has no limit.</summary>
+    public int MaxPerDay(TaskKind kind) => kind switch
+    {
+        TaskKind.Deep => MaxDeepPerDay,
+        TaskKind.Normal => int.MaxValue,
+        _ => MaxQuickPerDay
+    };
 
     public int BreakAfterMinutes(TaskKind kind) => kind == TaskKind.Deep ? BreakAfterDeepMinutes : BreakAfterQuickMinutes;
 
-    public IReadOnlyList<TimeWindow> Windows(TaskKind kind) => ParseWindows(kind == TaskKind.Deep ? DeepWindows : QuickWindows);
+    public IReadOnlyList<TimeWindow> Windows(TaskKind kind) => ParseWindows(kind switch
+    {
+        TaskKind.Deep => DeepWindows,
+        TaskKind.Normal => NormalWindows,
+        _ => QuickWindows
+    });
 
     public static PlannerOptions FromConfiguration(IConfiguration config) =>
         config.GetSection("Planner").Get<PlannerOptions>() ?? new PlannerOptions();

@@ -11,7 +11,8 @@ public sealed record PlanTask(
     DateTime? DueUtc,
     DateTime CreatedUtc,
     DateTime? PlannedStartUtc = null,
-    DateTime? PlannedEndUtc = null);
+    DateTime? PlannedEndUtc = null,
+    bool Locked = false);
 
 public sealed record PlanInput(
     DateOnly Day,
@@ -20,7 +21,9 @@ public sealed record PlanInput(
     IReadOnlyList<PlanTask> Tasks,
     IReadOnlyList<(DateTime StartUtc, DateTime EndUtc)> Busy,
     PlannerOptions Options,
-    Guid? OnlyTaskId = null);
+    Guid? OnlyTaskId = null,
+    bool OnRequest = false,
+    bool HadBlock = false);
 
 public sealed record PlannedBlock(Guid TaskId, DateTime StartUtc, DateTime EndUtc);
 
@@ -50,22 +53,35 @@ public sealed record DayPlan(IReadOnlyList<PlannedBlock> Blocks, IReadOnlyList<U
 /// Candidates: the open tasks due by the end of the day (overdue included);
 /// tasks without a deadline are not planned. Rank: overdue first, then
 /// priority (high to low), then the earlier deadline, then the older task.
-/// At most 2 🎯 and 3 ⚡ get a block (the rest: DailyLimit). 🎯 tries
-/// 10–15, 15–21, 09–10; ⚡ tries 15–18, 09–10, 18–21, then the gaps in 10–15.
+/// A new block is given only while the day has fewer than 2 🎯 / 3 ⚡ blocks
+/// (the rest: DailyLimit). 🎯 tries 10–15, 15–21, 09–10; ⚡ tries 15–18,
+/// 09–10, 18–21, then the gaps in 10–15; in each window the earliest free time.
 /// 15 minutes free after a 🎯 block, 5 after a ⚡ one, 5 around busy time.
 /// No block starts before now (rounded up to 15 minutes). A block ends
 /// before its task's deadline when the deadline has a clock time (not 23:59)
 /// and is still ahead.
 ///
+/// An Adi task (<see cref="TaskKind.Normal"/>) is never a candidate. One that
+/// has a block today got it from the user: the block stays exactly where it
+/// is, and the others are planned around it. The same goes for a block the
+/// user locked, of any kind, even when it overlaps a meeting.
+///
 /// Stability: re-planning during the day leaves alone the blocks that have
-/// started and the future ones still valid (no clash, within the limit,
-/// before the deadline); only tasks without a block, or whose block clashes,
-/// are placed. So the plan does not jump around.
+/// started and the future ones still valid (no clash, before the deadline);
+/// only tasks without a block, or whose block clashes, are placed. So the plan
+/// does not jump around. A task that has a block today never loses it to the
+/// limit, even when more important work waits: it only counts for new blocks.
 ///
 /// With <see cref="PlanInput.OnlyTaskId"/> only that task is placed: every
 /// other block of the day stays exactly as it is and counts toward the daily
 /// limit, and tasks without a block are left alone (not even listed as
 /// unplanned). Used when one task's kind, estimate or deadline changes.
+///
+/// <see cref="PlanInput.OnRequest"/> goes with it for "Plana qoy": the user
+/// asked for this task, so it may be Adi (09–21) and the daily limit does not
+/// apply. <see cref="PlanInput.HadBlock"/> goes with it when the task had a
+/// block today that must be placed again (a new length, a meeting on it): that
+/// is not a new block, so the limit does not apply either.
 /// </summary>
 public static class DayPlanner
 {
@@ -82,11 +98,13 @@ public static class DayPlanner
         bool HasBlockToday(PlanTask t) =>
             t.PlannedStartUtc is { } s && t.PlannedEndUtc is { } e && s >= dayStart && s < dayEnd && e > s;
 
-        // Placing one task: the others' blocks are fixed, whatever their state.
-        bool Pinned(PlanTask t) => input.OnlyTaskId is { } only && t.Id != only && HasBlockToday(t);
+        // Fixed, whatever their state: a locked block, an Adi task's block (the user
+        // put it there), and, when one task is placed, all the others' blocks.
+        bool Pinned(PlanTask t) =>
+            HasBlockToday(t) && (t.Locked || t.Kind == TaskKind.Normal || (input.OnlyTaskId is { } only && t.Id != only));
 
         bool IsCandidate(PlanTask t) =>
-            t.DueUtc is { } due && due < dayEnd && (input.OnlyTaskId is not { } only || t.Id == only);
+            (t.Kind != TaskKind.Normal || input.OnRequest) && t.DueUtc is { } due && due < dayEnd && (input.OnlyTaskId is not { } only || t.Id == only);
 
         var ranked = input.Tasks
             .Where(t => Pinned(t) || IsCandidate(t))
@@ -100,20 +118,20 @@ public static class DayPlanner
 
         bool Kept(PlanTask t) => HasStarted(t) || Pinned(t);
 
-        // ---- 1. Who gets a block at all. Started (and pinned) blocks stay and count first.
+        // ---- 1. Who gets a block at all. Whoever has one today counts first and is never over the limit.
         var unplanned = new List<UnplannedTask>();
-        var used = new Dictionary<TaskKind, int> { [TaskKind.Deep] = 0, [TaskKind.Quick] = 0 };
+        var used = Enum.GetValues<TaskKind>().ToDictionary(k => k, _ => 0);
         var selected = new HashSet<Guid>();
 
-        foreach (var t in ranked.Where(Kept))
+        foreach (var t in ranked.Where(HasBlockToday))
         {
             selected.Add(t.Id);
             used[t.Kind]++;
         }
 
-        foreach (var t in ranked.Where(t => !Kept(t)))
+        foreach (var t in ranked.Where(t => !HasBlockToday(t)))
         {
-            if (used[t.Kind] < o.MaxPerDay(t.Kind))
+            if (input.OnRequest || input.HadBlock || used[t.Kind] < o.MaxPerDay(t.Kind))
             {
                 selected.Add(t.Id);
                 used[t.Kind]++;

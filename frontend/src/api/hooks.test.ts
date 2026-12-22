@@ -18,6 +18,7 @@ vi.mock("./client", () => ({
       update: server.endpoint("update"),
       complete: server.endpoint("complete"),
       reopen: server.endpoint("reopen"),
+      place: server.endpoint("place"),
       get: server.endpoint("get"),
       list: server.endpoint("list"),
     },
@@ -42,6 +43,7 @@ const task = (over: Partial<Task> = {}): Task => ({
   estimateMinutes: null,
   plannedStart: null,
   plannedEnd: null,
+  isPlanLocked: false,
   subTasks: [],
   createdAt: "2026-12-17T09:00:00Z",
   updatedAt: "2026-12-17T09:00:00Z",
@@ -97,6 +99,26 @@ describe("task writes", () => {
     await done;
 
     expect(qc.getQueryData<Task[]>(listKey)![0]!.isCompleted).toBe(false);
+  });
+
+  it("an edit made while \"Plana qoy\" runs keeps the deadline the server moved to today", async () => {
+    const yesterday = task({ dueAt: "2026-12-21T19:59:00Z" });
+    qc.setQueryData(keys.task("t1"), yesterday);
+    const o = taskWriteOptions(qc);
+
+    void new MutationObserver(qc, o.place).mutate("t1");
+    void new MutationObserver(qc, o.update).mutate({ id: "t1", patch: { description: "Qeyd" }, base: yesterday });
+    void new MutationObserver(qc, o.update).mutate({ id: "t1", patch: { priority: "High" }, base: yesterday });
+    await tick();
+    server.calls[0]!.answer(task({ dueAt: "2026-12-22T19:59:00Z", plannedStart: "2026-12-22T06:00:00Z", plannedEnd: "2026-12-22T06:30:00Z" }));
+    await tick();
+    await tick();
+    server.calls[1]!.answer(task());
+    await tick();
+    await tick();
+
+    expect(server.calls.map((c) => c.name)).toEqual(["place", "update", "update"]);
+    expect(server.calls[2]!.args[1]).toMatchObject({ dueAt: "2026-12-22T19:59:00Z", description: "Qeyd", priority: "High" });
   });
 
   it("untick right after tick reaches the server in that order", async () => {

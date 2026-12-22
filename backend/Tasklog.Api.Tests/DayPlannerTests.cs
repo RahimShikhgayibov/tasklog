@@ -297,18 +297,55 @@ public sealed class DayPlannerTests
     }
 
     [Fact]
-    public void A_future_block_over_the_limit_is_dropped_for_more_important_work()
+    public void A_future_block_never_gives_way_to_the_limit_even_for_more_important_work()
     {
         var low1 = Deep(Priority.Low, start: At(10), end: At(11, 30));
         var low2 = Deep(Priority.Low, start: At(15), end: At(16, 30));
+        var low3 = Deep(Priority.Low, start: At(18), end: At(19, 30)); // over the limit: the user put it there
         var high = Deep(Priority.High);
 
-        var plan = Plan(At(9), [low1, low2, high]);
+        var plan = Plan(At(9), [low1, low2, low3, high]);
 
-        Assert.Equal(2, plan.Blocks.Count);
-        Assert.Contains(plan.Blocks, b => b.TaskId == high.Id);
-        Assert.Equal(UnplannedReason.DailyLimit, ReasonOf(plan, low2));
+        Assert.Equal([At(10), At(15), At(18)], plan.Blocks.Select(b => b.StartUtc));
+        Assert.Equal(UnplannedReason.DailyLimit, ReasonOf(plan, high)); // they count for a new block
     }
+
+    [Fact]
+    public void A_block_over_the_limit_that_clashes_is_moved_not_dropped()
+    {
+        var a = Deep(start: At(10), end: At(11, 30));
+        var b = Deep(start: At(11, 45), end: At(13, 15));
+        var c = Deep(start: At(15), end: At(16, 30));
+
+        var plan = Plan(At(9), [a, b, c], busy: [(At(15, 30), At(16))]);
+
+        Assert.Equal(At(13, 30), BlockOf(plan, c).StartUtc);
+        Assert.Empty(plan.Unplanned);
+    }
+
+    // ---- "Plana qoy": the kind's windows in their order
+
+    [Theory]
+    [InlineData(TaskKind.Deep, "10-15 15-21 9-10")]
+    [InlineData(TaskKind.Quick, "15-18 9-10 18-21 10-15")]
+    [InlineData(TaskKind.Normal, "9-21")]
+    public void On_request_tries_the_kinds_windows_in_order(TaskKind kind, string windows)
+    {
+        var task = Make(kind, Priority.Medium, null, 30, null, null);
+        var busy = new List<(DateTime, DateTime)>();
+
+        // Fill the windows one after another: the block goes to the start of the next one each time.
+        foreach (var hours in windows.Split(' ').Select(w => w.Split('-').Select(int.Parse).ToArray()))
+        {
+            Assert.Equal(At(hours[0]), BlockOf(OnRequest(task, busy), task).StartUtc);
+            busy.Add((At(hours[0], 5), At(hours[1]).AddMinutes(-20))); // the last 15 minutes are too short, breaks included
+        }
+
+        Assert.Equal(UnplannedReason.NoFreeTime, ReasonOf(OnRequest(task, busy), task));
+    }
+
+    private static DayPlan OnRequest(PlanTask task, List<(DateTime, DateTime)> busy) =>
+        DayPlanner.Plan(new PlanInput(Day, At(8, 30), Baku, [task], busy, new PlannerOptions(), task.Id, OnRequest: true));
 
     // ---- time zone
 

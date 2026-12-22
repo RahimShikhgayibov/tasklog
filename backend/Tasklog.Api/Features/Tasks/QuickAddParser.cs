@@ -57,8 +57,8 @@ public static class QuickAddParser
 
     private static readonly Regex KindRe = Re("~(?:dərin|derin)");
 
-    // Minutes: ~45dəq ~45deq ~45d; hours: ~2saat ~2s ~1.5saat ~1,5saat.
-    private static readonly Regex EstimateRe = Re("~([0-9]+(?:[.,][0-9]+)?)(dəq|deq|saat|d|s)");
+    // Minutes: ~45dəq ~45deq ~45d; hours: ~2saat ~2s ~1.5saat ~1,5saat; both: ~1s30dəq ~1saat30deq ~2s15d.
+    private static readonly Regex EstimateRe = Re("~(?:([0-9]+)(?:saat|s)([0-5]?[0-9])(?:dəq|deq|d)|([0-9]+(?:[.,][0-9]+)?)(dəq|deq|saat|d|s))");
 
     // [0-9], not \d: .NET's \d also matches other scripts' digits, JavaScript's doesn't.
     private static readonly Regex DateRe = Re(@"([0-9]{1,2})\.([0-9]{1,2})(?:\.([0-9]{4}))?");
@@ -99,9 +99,13 @@ public static class QuickAddParser
         int? estimate = null;
         if (EstimateRe.Match(text) is { Success: true } est)
         {
-            var value = double.Parse(est.Groups[1].Value.Replace(',', '.'), System.Globalization.CultureInfo.InvariantCulture);
-            var unit = AzLower(est.Groups[2].Value);
-            var minutes = Math.Round(unit is "saat" or "s" ? value * 60 : value, MidpointRounding.AwayFromZero);
+            static double Number(Group g) =>
+                double.Parse(g.Value.Replace(',', '.'), System.Globalization.CultureInfo.InvariantCulture);
+            var minutes = est.Groups[1].Success
+                ? Number(est.Groups[1]) * 60 + Number(est.Groups[2])
+                : Math.Round(
+                    AzLower(est.Groups[4].Value) is "saat" or "s" ? Number(est.Groups[3]) * 60 : Number(est.Groups[3]),
+                    MidpointRounding.AwayFromZero);
             if (minutes is >= Common.Validation.MinEstimateMinutes and <= Common.Validation.MaxEstimateMinutes)
             {
                 estimate = (int)minutes;

@@ -168,7 +168,7 @@ public sealed class TelegramPlanTests(BotApp bot) : IClassFixture<BotApp>
     }
 
     [Fact]
-    public async Task Done_tomorrow_and_move_rest_clear_only_that_tasks_block()
+    public async Task Done_keeps_the_block_and_tomorrow_and_move_rest_clear_only_that_tasks_block()
     {
         await NewDayAsync(9, 0);
         var a = await Create("Birinci");
@@ -178,7 +178,7 @@ public sealed class TelegramPlanTests(BotApp bot) : IClassFixture<BotApp>
         foreach (var t in new[] { a, b, c }) Assert.NotNull((await Load(t.Id)).PlannedStart);
 
         await bot.PressAsync($"d:{a.Id}");
-        Assert.Null((await Load(a.Id)).PlannedStart);
+        Assert.NotNull((await Load(a.Id)).PlannedStart);
         Assert.NotNull((await Load(b.Id)).PlannedStart);
         Assert.NotNull((await Load(c.Id)).PlannedStart);
 
@@ -189,6 +189,7 @@ public sealed class TelegramPlanTests(BotApp bot) : IClassFixture<BotApp>
 
         await bot.PressAsync($"r:{bot.TodayLocal:yyyy-MM-dd}");
         Assert.Null((await Load(c.Id)).PlannedStart);
+        Assert.NotNull((await Load(a.Id)).PlannedStart); // the finished one stays today's
     }
 
     [Fact]

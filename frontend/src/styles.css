@@ -263,6 +263,16 @@ a { color: var(--accent-ink); }
 }
 .segmented button.active { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08); }
 
+/* One choice out of a few (Segmented.tsx): Növ, and Siyahı | Plan. */
+.switch { display: flex; padding: 4px; background: var(--track); border-radius: var(--radius); }
+.switch button {
+  flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; padding: 0 12px;
+  border: 0; border-radius: 8px; background: transparent; color: var(--ink-2); font-size: 13px; white-space: nowrap; cursor: pointer;
+}
+.switch button[aria-pressed="true"] {
+  background: var(--surface); color: var(--accent-ink); font-weight: 600; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+
 .pill { font-size: 12px; font-weight: 600; padding: 2px 9px; border-radius: 999px; white-space: nowrap; }
 .pill-high { background: var(--high-bg); color: var(--high-ink); }
 .kind-deep { color: var(--focus-ink); flex: none; }
@@ -323,6 +333,7 @@ a { color: var(--accent-ink); }
 /* Fixed widths, so icons, dots and hours line up from row to row. */
 .meta-kind { min-width: 66px; }
 .meta-category { min-width: 8px; }
+.meta-time svg { margin-right: 5px; vertical-align: -1px; }
 .meta-time { min-width: 96px; text-align: right; white-space: nowrap; font-family: var(--mono); font-size: 12px; }
 .meta-time.overdue { color: var(--high-ink); }
 .pill-late { background: var(--high-bg); color: var(--now); }
@@ -361,11 +372,95 @@ button.overdue-bar { padding-right: 16px; cursor: pointer; }
 .overdue-all { margin-top: 8px; }
 .overdue-all .btn { flex: 1; min-height: 44px; }
 
+/* ---------- day plan ("Bu gün" → Plan) ---------- */
+.header-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px; }
+.today-header > :first-child { margin-right: auto; }
+.refresh-plan { display: flex; align-items: center; gap: 10px; }
+.btn .spinner { width: 16px; height: 16px; border-width: 2px; }
+.day-grid-box { position: relative; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); overflow: hidden; }
+.day-grid-scroll { height: max(420px, calc(100dvh - 300px)); overflow-y: auto; padding: 14px 14px 14px 0; }
+.day-grid-scroll:focus-visible { outline-offset: -2px; border-radius: var(--radius-lg); }
+/* Its own stacking order: lines, then now, then the blocks. */
+.day-grid { position: relative; isolation: isolate; }
+.hour { position: absolute; left: 60px; right: 0; border-top: 1px solid var(--grid-line); }
+.hour span, .now-time {
+  position: absolute; right: calc(100% + 10px); top: -9px; font-family: var(--mono); font-size: 11px; line-height: 17px; color: var(--muted);
+}
+.focus-window { position: absolute; left: 54px; width: 3px; border-radius: 2px; background: var(--focus-line); }
+.now-line { position: absolute; z-index: 1; left: 60px; right: 0; height: 2px; margin-top: -1px; background: var(--now); }
+.now-line::before {
+  content: ""; position: absolute; left: -5px; top: -4px; width: 10px; height: 10px; border-radius: 50%; background: var(--now);
+}
+/* Covers the hour next to it. */
+.now-time { right: calc(100% + 6px); top: -8px; padding: 0 4px; background: var(--surface); color: var(--now); font-weight: 600; }
+.day-grid-blocks { position: absolute; z-index: 2; inset: 0 0 0 68px; pointer-events: none; }
+.plan-block {
+  position: absolute; display: flex; flex-direction: column; justify-content: center; gap: 1px; padding: 0 10px; overflow: hidden;
+  border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); text-align: left;
+  pointer-events: auto; cursor: pointer;
+}
+.plan-block.focus { background: var(--focus-bg); color: var(--focus-ink); border-color: var(--focus-line); }
+.plan-block.quick { background: var(--quick-bg); color: var(--quick-ink); border-color: var(--quick-line); }
+.plan-block.personal { background: var(--personal-bg); color: var(--personal-ink); border-color: var(--personal-line); }
+.plan-block.done { background: var(--surface-muted); color: var(--muted); }
+/* 2px, without moving the text. */
+.plan-block.selected { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.plan-block:focus-visible { outline-offset: -2px; }
+.plan-block-title {
+  display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; font-size: 12px; font-weight: 600; line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.plan-block-title svg { margin-right: 4px; vertical-align: -2px; }
+.plan-block.done .plan-block-title { text-decoration: line-through; }
+.plan-block-time { flex: none; font-family: var(--mono); font-size: 11px; line-height: 14px; white-space: nowrap; }
+.plan-block.short { flex-direction: row; align-items: center; justify-content: space-between; gap: 8px; }
+
+/* Over the grid's visible part, not inside what scrolls. */
+.plan-empty {
+  position: absolute; z-index: 3; inset: 0; margin: auto; width: min(340px, calc(100% - 32px)); height: fit-content;
+  display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 24px 20px 10px; text-align: center;
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.08);
+}
+.plan-empty > svg { color: var(--accent); }
+.plan-empty .btn { margin-top: 8px; }
+.plan-self { min-height: 44px; padding: 0 12px; border: 0; background: none; cursor: pointer; }
+
+.unplanned-panel { flex: 0 1 300px; min-width: 280px; max-width: 320px; display: flex; flex-direction: column; gap: 18px; }
+.unplanned-group ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.unplanned-title { margin-bottom: 8px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.unplanned-title.late, .unplanned-meta .late { color: var(--now); }
+.unplanned-card {
+  width: 100%; min-height: 56px; padding: 10px 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface);
+  text-align: left; cursor: pointer;
+}
+.unplanned-card:hover { border-color: var(--accent); }
+.unplanned-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.unplanned-name { font-weight: 500; overflow-wrap: anywhere; }
+.unplanned-meta { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--muted); }
+/* Phone: the line above the grid, and its sheet. */
+.unplanned-line {
+  display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 0 16px; text-align: left; font-weight: 500;
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); cursor: pointer;
+}
+.unplanned-line svg { flex: none; color: var(--muted); }
+.sheet .unplanned-group + .unplanned-group { margin-top: 18px; }
+.sheet .unplanned-group li { padding-bottom: 8px; border-bottom: 1px solid var(--line-soft); }
+.unplanned-open { flex: 1; min-width: 0; min-height: 44px; padding: 4px 0; border: 0; background: none; text-align: left; cursor: pointer; }
+.btn-place { flex: none; padding: 0 12px; font-size: 13px; }
+
 /* ---------- detail panel ---------- */
 .detail { display: flex; flex-direction: column; gap: 18px; padding: 22px; position: sticky; top: 20px; }
 .detail-title { flex: 1; min-width: 0; font-size: 19px; font-weight: 700; letter-spacing: -0.01em; line-height: 1.3; resize: none; field-sizing: content; }
 .field-grid { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 10px 12px; align-items: center; }
 .field-grid > label { color: var(--muted); font-size: 13px; }
+.estimate-chips .chip { min-width: 44px; padding: 0 10px; }
+.time-card {
+  display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 8px 8px 8px 14px; border-radius: var(--radius);
+  background: var(--focus-bg); color: var(--focus-ink);
+}
+.time-card > svg { flex: none; }
+.time-card-text { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; }
+.time-card-range { font-family: var(--mono); font-weight: 600; white-space: nowrap; }
 .subtask-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .subtask { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 40px; }
 .subtask-check { display: flex; align-items: center; gap: 10px; cursor: pointer; flex: 1; min-width: 0; }
@@ -482,6 +577,24 @@ button.overdue-bar { padding-right: 16px; cursor: pointer; }
   .page-header .segmented > * { flex: 1; }
 
   .skeleton-row { height: 60px; }
+
+  /* "Bu gün": the title and the switch on one line, the summary and "Planı yenilə" under them. */
+  .today-header { gap: 8px 12px; align-items: center; }
+  .today-header > :first-child { display: contents; }
+  .today-header .eyebrow { width: 100%; }
+  .today-header .page-title { flex: 1; margin: 0; }
+  .today-header .day-summary { order: 1; flex: 1 1 180px; margin: 0; }
+  .today-header .header-actions { flex-wrap: nowrap; }
+  .today-header .header-actions:has(.search) { width: 100%; }
+  .today-header .search { flex: 1; width: auto; min-width: 0; }
+  .today-header .refresh-plan { order: 2; flex-wrap: wrap; justify-content: flex-end; }
+  .refresh-plan .btn { min-height: 44px; }
+
+  .day-grid-scroll { height: max(360px, calc(100dvh - 365px)); padding-right: 8px; }
+
+  /* A finger needs 44px. */
+  .detail .switch button, .detail .estimate-chips .chip, .time-card .btn { min-height: 44px; }
+  .detail .switch button { padding: 0 6px; }
 
   /* Task row: the title on its own line, everything else under it. */
   .task-row { align-items: flex-start; min-height: 60px; padding: 4px 16px 4px 4px; }

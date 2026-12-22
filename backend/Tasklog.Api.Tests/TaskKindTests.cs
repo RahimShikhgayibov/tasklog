@@ -114,7 +114,7 @@ public sealed class TaskKindTests(TasklogApp app) : IClassFixture<TasklogApp>
     }
 
     [Fact]
-    public async Task Completing_clears_the_plan_and_the_next_occurrence_keeps_kind_and_estimate()
+    public async Task Completing_keeps_the_plan_and_the_next_occurrence_keeps_kind_and_estimate_without_a_block()
     {
         var client = await app.LoggedInAsync();
         var task = await client.PostAsync<TaskDto>("/api/tasks", new
@@ -133,8 +133,8 @@ public sealed class TaskKindTests(TasklogApp app) : IClassFixture<TasklogApp>
 
         var result = await client.PostAsync<CompleteTaskResponse>($"/api/tasks/{task.Id}/complete");
 
-        Assert.Null(result.Task.PlannedStart);
-        Assert.Null(result.Task.PlannedEnd);
+        Assert.Equal((app.TodayUtc.AddHours(10), app.TodayUtc.AddHours(11)), (result.Task.PlannedStart, result.Task.PlannedEnd));
+        Assert.Equal((null, null), (result.NextOccurrence!.PlannedStart, result.NextOccurrence.PlannedEnd));
         Assert.Equal(TaskKind.Deep, result.NextOccurrence!.Kind);
         Assert.Equal(60, result.NextOccurrence.EstimateMinutes);
     }

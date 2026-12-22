@@ -112,11 +112,17 @@ public static class BotTexts
         _ => null
     };
 
-    public static string KindIcon(TaskKind kind) => kind == TaskKind.Deep ? "🎯" : "⚡";
+    /// <summary>"🎯 " or "⚡ ", with the space after it; nothing for an Adi task.</summary>
+    public static string KindPrefix(TaskKind kind) => kind switch
+    {
+        TaskKind.Deep => "🎯 ",
+        TaskKind.Normal => "",
+        _ => "⚡ "
+    };
 
-    /// <summary>"🎯 · ~90 dəq": the kind and the estimate (the kind's default when none is set).</summary>
+    /// <summary>"🎯 · ~90 dəq": the kind and the estimate (the kind's default when none is set). Adi: "~30 dəq".</summary>
     public static string KindAndEstimate(TaskItem t, PlannerOptions options) =>
-        $"{KindIcon(t.Kind)} · ~{t.EstimateMinutes ?? options.DefaultMinutes(t.Kind)} dəq";
+        $"{(t.Kind == TaskKind.Normal ? "" : KindPrefix(t.Kind) + "· ")}~{t.EstimateMinutes ?? options.DefaultMinutes(t.Kind)} dəq";
 
     /// <summary>"10:00–11:30" in the user's clock.</summary>
     public static string Span(DateTime startUtc, DateTime endUtc, TimeZoneInfo tz) =>
@@ -143,7 +149,7 @@ public static class BotTexts
     public static InlineButton DoneButton(Guid id) => new("✅ Bitdi", $"d:{id}");
     public static InlineButton TomorrowButton(Guid id) => new("⏭️ Sabah", $"t:{id}");
     public static InlineButton UndoButton(Guid id) => new("↩️ Geri al", $"u:{id}");
-    /// <summary>Switches the kind: a ⚡ task offers "🎯 Dərin", a 🎯 one "⚡ Vacib".</summary>
+    /// <summary>Switches the kind: a ⚡ or an Adi task offers "🎯 Dərin", a 🎯 one "⚡ Vacib".</summary>
     public static InlineButton KindButton(TaskItem t) =>
         new(t.Kind == TaskKind.Deep ? "⚡ Vacib" : "🎯 Dərin", $"k:{t.Id}");
     /// <summary>Carries the summary's own day, so a press after midnight still moves that day's tasks.</summary>
@@ -205,7 +211,7 @@ public static class BotTexts
     public static (string Html, InlineKeyboard Keyboard) NowBlock(PlanEntry block, bool isCurrent, DateTime nowUtc, TimeZoneInfo tz, PlannerOptions options)
     {
         var head = isCurrent ? "👉 İndi" : "⏳ Növbəti";
-        return ($"{head}: {Span(block.StartUtc, block.EndUtc, tz)} {KindIcon(block.Task.Kind)}\n{TaskLine(block.Task, null, nowUtc, tz, options)}",
+        return ($"{head}: {$"{Span(block.StartUtc, block.EndUtc, tz)} {KindPrefix(block.Task.Kind)}".TrimEnd()}\n{TaskLine(block.Task, null, nowUtc, tz, options)}",
             InlineKeyboard.Row(DoneButton(block.Task.Id), TomorrowButton(block.Task.Id)));
     }
 
@@ -222,7 +228,7 @@ public static class BotTexts
 
         // Blocks and the calendar's meetings, in time order.
         var lines = plan.Blocks
-            .Select(b => (b.StartUtc, Text: $"{Span(b.StartUtc, b.EndUtc, tz)} {KindIcon(b.Task.Kind)} {Escape(Short(b.Task.Title, 60))}"))
+            .Select(b => (b.StartUtc, Text: $"{Span(b.StartUtc, b.EndUtc, tz)} {KindPrefix(b.Task.Kind)}{Escape(Short(b.Task.Title, 60))}"))
             .Concat((plan.Meetings ?? []).Select(m => (m.StartUtc, Text: MeetingLine(m, tz))))
             .OrderBy(l => l.StartUtc);
 

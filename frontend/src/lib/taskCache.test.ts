@@ -26,6 +26,7 @@ const task = (over: Partial<Task> = {}): Task => ({
   estimateMinutes: null,
   plannedStart: null,
   plannedEnd: null,
+  isPlanLocked: false,
   subTasks: [
     { id: "s1", title: "Birinci", isDone: false, order: 0 },
     { id: "s2", title: "İkinci", isDone: false, order: 1 },

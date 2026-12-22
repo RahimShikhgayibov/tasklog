@@ -38,12 +38,13 @@ public class TaskItem : IHasTimestamps
 
     public TaskKind Kind { get; set; } = TaskKind.Quick;
 
-    /// <summary>Minutes, 5–480. Null = the kind's default (Deep 90, Quick 30).</summary>
+    /// <summary>Minutes, 5–480. Null = the kind's default (Deep 90, Quick 30, Normal 30).</summary>
     public int? EstimateMinutes { get; set; }
 
     /// <summary>
     /// UTC. The day planner's time block for this task; written only by the
-    /// planner and cleared when the task is completed or moved. Bookkeeping:
+    /// planner and cleared when the task is moved to another day. A completed
+    /// task keeps it (the day's record), but it takes no time. Bookkeeping:
     /// not part of the history.
     /// </summary>
     public DateTime? PlannedStart { get; set; }
@@ -52,12 +53,28 @@ public class TaskItem : IHasTimestamps
     public DateTime? PlannedEnd { get; set; }
 
     /// <summary>
+    /// The user fixed the block at its time: nothing moves or clears it until
+    /// the user unlocks it or moves the task to another day.
+    /// Only true while there is a block. A user field (unlike PlannedStart):
+    /// it is in the history.
+    /// </summary>
+    public bool IsPlanLocked { get; set; }
+
+    /// <summary>
     /// The Google Calendar event that shows this task's block, while there is
     /// one. Written only by the calendar sync; bookkeeping like PlannedStart.
     /// </summary>
     public string? CalendarEventId { get; set; }
 
     public List<SubTask> SubTasks { get; set; } = [];
+
+    /// <summary>Takes the block away; a lock never outlives its block.</summary>
+    public void ClearPlan()
+    {
+        PlannedStart = null;
+        PlannedEnd = null;
+        IsPlanLocked = false;
+    }
 
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }

@@ -5,7 +5,9 @@ import type {
   Category,
   CompleteTaskResult,
   CreateTaskInput,
+  DayPlan,
   JournalEntry,
+  PlannerSettings,
   Priority,
   SaveJournalInput,
   Stats,
@@ -108,12 +110,21 @@ export const api = {
     remove: (id: string) => request<void>(`/tasks/${id}`, { method: "DELETE" }),
     complete: (id: string) => request<CompleteTaskResult>(`/tasks/${id}/complete`, { method: "POST" }),
     reopen: (id: string) => request<Task>(`/tasks/${id}/reopen`, { method: "POST" }),
+    /** "Plana qoy": today's nearest free time for this one task. 409 with a message when it cannot be. */
+    place: (id: string) => request<Task>(`/tasks/${id}/place`, { method: "POST" }),
+    setLock: (id: string, locked: boolean) => request<Task>(`/tasks/${id}/lock`, { method: locked ? "POST" : "DELETE" }),
     addSubTask: (id: string, title: string) =>
       request<Task>(`/tasks/${id}/subtasks`, { method: "POST", body: json({ title }) }),
     updateSubTask: (id: string, subId: string, patch: { title?: string; isDone?: boolean; order?: number }) =>
       request<Task>(`/tasks/${id}/subtasks/${subId}`, { method: "PATCH", body: json(patch) }),
     removeSubTask: (id: string, subId: string) =>
       request<Task>(`/tasks/${id}/subtasks/${subId}`, { method: "DELETE" }),
+  },
+
+  planner: {
+    /** Plans today, like the bot's /plan. */
+    planToday: () => request<DayPlan>("/plan", { method: "POST" }),
+    settings: () => request<PlannerSettings>("/planner/settings"),
   },
 
   categories: {

@@ -9,7 +9,7 @@ import {
 } from "@tanstack/react-query";
 import { buildUpdateInput, updateCachedTask, withCompleted, withPatch, withSubTaskDone } from "../lib/taskCache";
 import { api, type TaskQuery } from "./client";
-import type { ActivityAction, CreateTaskInput, SaveJournalInput, Task, UpdateTaskInput } from "./types";
+import type { ActivityAction, CreateTaskInput, PlannerSettings, SaveJournalInput, Task, UpdateTaskInput } from "./types";
 
 export const keys = {
   auth: ["auth"] as const,
@@ -21,6 +21,7 @@ export const keys = {
   activity: ["activity"] as const,
   journal: ["journal"] as const,
   stats: ["stats"] as const,
+  plannerSettings: ["planner-settings"] as const,
 };
 
 // What a change can affect, i.e. what to load again afterwards.
@@ -108,6 +109,17 @@ export const useTask = (id: string | null) =>
 
 export const useCategories = () => useQuery({ queryKey: keys.categories, queryFn: api.categories.list });
 
+/** The server's defaults (PlannerOptions.cs), used until the real settings arrive. */
+const DEFAULT_SETTINGS: PlannerSettings = {
+  focusStart: "10:00",
+  focusEnd: "15:00",
+  defaultMinutes: { deep: 90, quick: 30, normal: 30 },
+};
+
+/** The planner's settings; they change only with a deploy, so they are loaded once. */
+export const usePlannerSettings = (): PlannerSettings =>
+  useQuery({ queryKey: keys.plannerSettings, queryFn: api.planner.settings, staleTime: Infinity }).data ?? DEFAULT_SETTINGS;
+
 /**
  * The options of every task write. A plain function (not a hook) so the
  * queue and the optimistic updates can be tested without rendering React.
@@ -149,6 +161,24 @@ export function taskWriteOptions(qc: QueryClient) {
       onError: undo,
       onSettled: settle,
     }),
+    setLock: mutationOptions({
+      ...TASK_WRITE,
+      mutationFn: ({ id, locked }: { id: string; locked: boolean }) => api.tasks.setLock(id, locked),
+      onMutate: ({ id, locked }) => showNow(qc, id, (t) => ({ ...t, isPlanLocked: locked })),
+      onError: undo,
+      onSettled: settle,
+    }),
+    place: mutationOptions({
+      ...TASK_WRITE,
+      mutationFn: (id: string) => api.tasks.place(id),
+      // It may have moved the deadline to today: a PUT waiting in the queue
+      // is built from the cache and must not send the old one. Only what the
+      // server changed: edits still in the queue stay in the cache.
+      onSuccess: ({ id, dueAt, plannedStart, plannedEnd }) =>
+        showNow(qc, id, (t) => ({ ...t, dueAt, plannedStart, plannedEnd })),
+      onSettled: settle,
+    }),
+    planToday: mutationOptions({ ...TASK_WRITE, mutationFn: () => api.planner.planToday(), onSettled: settle }),
     addSubTask: mutationOptions({
       ...TASK_WRITE,
       mutationFn: ({ id, title }: { id: string; title: string }) => api.tasks.addSubTask(id, title),
@@ -179,11 +209,18 @@ export function useTaskMutations() {
     remove: useMutation(o.remove),
     complete: useMutation(o.complete),
     reopen: useMutation(o.reopen),
+    setLock: useMutation(o.setLock),
+    place: useMutation(o.place),
     addSubTask: useMutation(o.addSubTask),
     updateSubTask: useMutation(o.updateSubTask),
     removeSubTask: useMutation(o.removeSubTask),
   };
 }
+
+/** For a list: each row has its own "Plana qoy", with its own error. */
+export const usePlaceTask = () => useMutation(taskWriteOptions(useQueryClient()).place);
+
+export const usePlanToday = () => useMutation(taskWriteOptions(useQueryClient()).planToday);
 
 export function useCategoryMutations() {
   const qc = useQueryClient();

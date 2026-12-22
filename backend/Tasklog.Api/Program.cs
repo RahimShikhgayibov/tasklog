@@ -179,6 +179,7 @@ using (var scope = app.Services.CreateScope())
 var api = app.MapGroup("/api").RequireAuthorization();
 api.MapAuthEndpoints();
 api.MapTaskEndpoints();
+api.MapPlannerEndpoints();
 api.MapCategoryEndpoints();
 api.MapActivityEndpoints();
 api.MapJournalEndpoints();
