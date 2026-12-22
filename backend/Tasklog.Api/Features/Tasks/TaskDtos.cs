@@ -54,6 +54,9 @@ public sealed record UpdateTaskRequest(
     TaskKind? Kind = null,
     int? EstimateMinutes = null);
 
+/// <summary>The block's new place, put there by hand in the day view.</summary>
+public sealed record SetBlockRequest(DateTimeOffset Start, DateTimeOffset End);
+
 public sealed record CompleteTaskResponse(TaskDto Task, TaskDto? NextOccurrence);
 
 public sealed record CreateSubTaskRequest(string Title);
