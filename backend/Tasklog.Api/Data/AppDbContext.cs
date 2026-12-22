@@ -16,6 +16,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<TaskItem> Tasks => Set<TaskItem>();
     public DbSet<SubTask> SubTasks => Set<SubTask>();
     public DbSet<Category> Categories => Set<Category>();
+    public DbSet<Area> Areas => Set<Area>();
+    public DbSet<DataStep> DataSteps => Set<DataStep>();
     public DbSet<ActivityEntry> ActivityEntries => Set<ActivityEntry>();
     public DbSet<JournalEntry> JournalEntries => Set<JournalEntry>();
     public DbSet<BotState> BotStates => Set<BotState>();
@@ -36,6 +38,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
         modelBuilder.Entity<TaskItem>().Property(t => t.Id).ValueGeneratedNever();
         modelBuilder.Entity<SubTask>().Property(s => s.Id).ValueGeneratedNever();
         modelBuilder.Entity<Category>().Property(c => c.Id).ValueGeneratedNever();
+        modelBuilder.Entity<Area>().Property(a => a.Id).ValueGeneratedNever();
         modelBuilder.Entity<JournalEntry>().Property(j => j.Id).ValueGeneratedNever();
 
         modelBuilder.Entity<TaskItem>(e =>
@@ -69,6 +72,22 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
             e.Property(c => c.Name).HasMaxLength(50);
             e.Property(c => c.Color).HasMaxLength(9);
             e.HasIndex(c => c.Name).IsUnique();
+        });
+
+        modelBuilder.Entity<Area>(e =>
+        {
+            e.Property(a => a.Icon).HasMaxLength(20);
+            // At most one area per category (a unique index); the category cannot go before its area.
+            e.HasOne(a => a.Category)
+                .WithOne()
+                .HasForeignKey<Area>(a => a.CategoryId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<DataStep>(e =>
+        {
+            e.HasKey(s => s.Name);
+            e.Property(s => s.Name).HasMaxLength(50);
         });
 
         modelBuilder.Entity<ActivityEntry>(e =>

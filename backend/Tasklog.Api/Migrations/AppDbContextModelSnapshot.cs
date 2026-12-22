@@ -86,6 +86,36 @@ namespace Tasklog.Api.Migrations
                     b.ToTable("ActivityEntries");
                 });
 
+            modelBuilder.Entity("Tasklog.Api.Domain.Area", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("CategoryId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Icon")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<int>("Order")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CategoryId")
+                        .IsUnique();
+
+                    b.ToTable("Areas");
+                });
+
             modelBuilder.Entity("Tasklog.Api.Domain.BotState", b =>
                 {
                     b.Property<int>("Id")
@@ -177,6 +207,20 @@ namespace Tasklog.Api.Migrations
                         .IsUnique();
 
                     b.ToTable("Categories");
+                });
+
+            modelBuilder.Entity("Tasklog.Api.Domain.DataStep", b =>
+                {
+                    b.Property<string>("Name")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<DateTime>("AppliedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Name");
+
+                    b.ToTable("DataSteps");
                 });
 
             modelBuilder.Entity("Tasklog.Api.Domain.JournalEntry", b =>
@@ -317,6 +361,17 @@ namespace Tasklog.Api.Migrations
                     b.HasIndex("IsCompleted", "DueAt");
 
                     b.ToTable("Tasks");
+                });
+
+            modelBuilder.Entity("Tasklog.Api.Domain.Area", b =>
+                {
+                    b.HasOne("Tasklog.Api.Domain.Category", "Category")
+                        .WithOne()
+                        .HasForeignKey("Tasklog.Api.Domain.Area", "CategoryId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Category");
                 });
 
             modelBuilder.Entity("Tasklog.Api.Domain.SubTask", b =>
