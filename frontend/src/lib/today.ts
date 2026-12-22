@@ -1,6 +1,7 @@
 import { addDays, differenceInCalendarDays, differenceInMinutes, endOfDay, isSameDay, set, startOfDay } from "date-fns";
-import type { Task } from "../api/types";
+import type { PlannerSettings, Task } from "../api/types";
 import { formatDue, formatMinutes, formatTime, isEndOfDay, todayPlanRange } from "./dates";
+import { plannedMinutes } from "./labels";
 
 // The rules of the "Bu gün" screen, as pure functions. Days are the
 // browser's local days, like everywhere in the app.
@@ -17,10 +18,33 @@ export function lateLabel(t: Task, now = new Date()): string | null {
   return days === 1 ? "dünəndən" : `${days} gündür`;
 }
 
+/** "dünəndən", or "əvvəlki günlərdən" when one of them is older. */
+const sinceWhen = (overdue: Task[], now: Date) =>
+  overdue.every((t) => differenceInCalendarDays(now, new Date(t.dueAt!)) === 1) ? "dünəndən" : "əvvəlki günlərdən";
+
 /** The heading of the OverdueBar: "2 iş dünəndən qalıb". */
 export function overdueCount(overdue: Task[], now = new Date()): string {
-  const allYesterday = overdue.every((t) => differenceInCalendarDays(now, new Date(t.dueAt!)) === 1);
-  return `${overdue.length} iş ${allYesterday ? "dünəndən" : "əvvəlki günlərdən"} qalıb`;
+  return `${overdue.length} iş ${sinceWhen(overdue, now)} qalıb`;
+}
+
+/** The heading over the leftover tasks beside the plan: "Dünəndən qalanlar". */
+export function leftoverTitle(leftover: Task[], now = new Date()): string {
+  const since = sinceWhen(leftover, now);
+  return `${since.charAt(0).toLocaleUpperCase("az")}${since.slice(1)} qalanlar`;
+}
+
+/** "5 iş plansızdır · 2-si dünəndən": the phone's line above the plan. */
+export function unplannedLine(leftover: Task[], unplanned: Task[], now = new Date()): string {
+  const n = leftover.length;
+  const all = `${n + unplanned.length} iş plansızdır`;
+  return n === 0 ? all : `${all} · ${n}-${ofThem(n)} ${sinceWhen(leftover, now)}`;
+}
+
+/** The ending of "N of them", by how the number is read: 2-si, 3-ü, 6-sı, 10-u, 40-ı. */
+function ofThem(n: number): string {
+  const ones = ["", "i", "si", "ü", "ü", "i", "sı", "si", "i", "u"][n % 10];
+  const tens = ["", "u", "si", "u", "ı", "si", "ı", "i", "i", "ı"][Math.floor(n / 10) % 10];
+  return ones || tens || "ü"; // 100-ü
 }
 
 const hasBlockToday = (t: Task, now: Date) => todayPlanRange(t, now) !== null;
@@ -66,6 +90,18 @@ export function todaySummary({ planned, unplanned, done }: TodayGroups, now = ne
   return [`${count} iş`, minutes > 0 ? `${formatMinutes(minutes)} planlı` : null, `${done.length} tamamlandı`]
     .filter(Boolean)
     .join(" · ");
+}
+
+/**
+ * The empty plan's line: "11 iş, təxminən 5 saat 30 dəq". Counts what the
+ * planner may place: today's open Dərin and Vacib tasks, overdue included.
+ * null when there are none.
+ */
+export function emptyPlanSummary({ overdue, unplanned }: TodayGroups, settings: PlannerSettings): string | null {
+  const tasks = [...overdue, ...unplanned].filter((t) => t.kind !== "Normal");
+  if (tasks.length === 0) return null;
+  const minutes = tasks.reduce((sum, t) => sum + plannedMinutes(t, settings), 0);
+  return `${tasks.length} iş, təxminən ${formatMinutes(minutes)}`;
 }
 
 /**

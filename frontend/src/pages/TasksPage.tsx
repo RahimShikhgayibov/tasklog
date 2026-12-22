@@ -1,20 +1,22 @@
 import { useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
 import { useParams, useSearchParams } from "react-router";
 import type { TaskQuery } from "../api/client";
-import { useCategories, usePlanToday, useTaskMutations, useTasks } from "../api/hooks";
+import { useCategories, usePlannerSettings, usePlanToday, useTaskMutations, useTasks } from "../api/hooks";
 import type { Category, Task } from "../api/types";
 import { BottomSheet } from "../components/BottomSheet";
 import { DayGrid } from "../components/DayGrid";
 import { PlusIcon, RepeatIcon, SearchIcon } from "../components/Icons";
 import { ListChips } from "../components/ListChips";
 import { OverdueBar } from "../components/OverdueBar";
+import { PlanEmpty } from "../components/PlanEmpty";
 import { QuickAdd } from "../components/QuickAdd";
 import { Segmented } from "../components/Segmented";
 import { TaskDetail } from "../components/TaskDetail";
 import { TaskRow } from "../components/TaskRow";
+import { UnplannedLine, UnplannedPanel } from "../components/UnplannedTasks";
 import { formatDayHeading, formatLongDate, todayPlanRange, todayRange, toDateKey } from "../lib/dates";
-import { groupToday, moveDue, todaySummary, type TodayGroups } from "../lib/today";
-import { readTodayView, saveTodayView } from "../lib/todayView";
+import { emptyPlanSummary, groupToday, moveDue, todaySummary, type TodayGroups } from "../lib/today";
+import { hidePlanEmpty, isPlanEmptyHidden, readTodayView, saveTodayView } from "../lib/todayView";
 import { usePhone } from "../lib/usePhone";
 
 export type TaskView = "today" | "upcoming" | "all" | "completed" | "category";
@@ -138,6 +140,16 @@ export function TasksPage({ view }: { view: TaskView }) {
   };
   const blocks = today ? [...today.planned, ...today.done.filter((t) => todayPlanRange(t, now) !== null)] : [];
 
+  // No block at all today: an invitation to plan, until "Özüm qururam" is pressed (for this day).
+  const settings = usePlannerSettings();
+  const dayKey = toDateKey(now);
+  const [selfPlanned, setSelfPlanned] = useState<string | null>(null);
+  const planEmpty = blocks.length === 0 && selfPlanned !== dayKey && !isPlanEmptyHidden(dayKey);
+
+  const planReady = showPlan && !loading && !main.error && !planEmpty;
+  const leftover = today?.overdue.filter((t) => todayPlanRange(t, now) === null) ?? [];
+  const unplanned = today?.unplanned ?? [];
+
   const plan = usePlanToday();
   const [noPlaceFor, setNoPlaceFor] = useState(0);
   const planToday = () => {
@@ -260,6 +272,10 @@ export function TasksPage({ view }: { view: TaskView }) {
             </p>
           ) : null}
 
+          {planReady && phone ? (
+            <UnplannedLine leftover={leftover} unplanned={unplanned} categoryById={categoryById} onOpen={(t) => select(t.id)} />
+          ) : null}
+
           {loading ? null : today && showPlan ? (
             main.error ? null : (
               <DayGrid
@@ -267,7 +283,19 @@ export function TasksPage({ view }: { view: TaskView }) {
                 categoryById={categoryById}
                 selectedId={selectedId}
                 onSelect={(id) => select(id === selectedId ? null : id)}
-              />
+              >
+                {planEmpty ? (
+                  <PlanEmpty
+                    summary={emptyPlanSummary(today, settings)}
+                    planning={plan.isPending}
+                    onPlan={planToday}
+                    onSelf={() => {
+                      setSelfPlanned(dayKey);
+                      hidePlanEmpty(dayKey);
+                    }}
+                  />
+                ) : null}
+              </DayGrid>
             )
           ) : today ? (
             <TodayList groups={today} rowProps={rowProps} loaded={!main.error} />
@@ -278,7 +306,11 @@ export function TasksPage({ view }: { view: TaskView }) {
           )}
         </section>
 
-        {selectedId && !phone ? <TaskDetail taskId={selectedId} onClose={() => select(null)} /> : null}
+        {phone ? null : selectedId ? (
+          <TaskDetail taskId={selectedId} onClose={() => select(null)} />
+        ) : planReady && leftover.length + unplanned.length > 0 ? (
+          <UnplannedPanel leftover={leftover} unplanned={unplanned} categoryById={categoryById} onOpen={(t) => select(t.id)} />
+        ) : null}
       </div>
 
       {selectedId && phone ? (

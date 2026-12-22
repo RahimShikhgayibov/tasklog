@@ -1,6 +1,17 @@
 import { describe, expect, it } from "vitest";
 import type { Task } from "../api/types";
-import { groupToday, isFromEarlierDay, lateLabel, moveDue, overdueCount, rowTime, todaySummary } from "./today";
+import {
+  emptyPlanSummary,
+  groupToday,
+  isFromEarlierDay,
+  lateLabel,
+  leftoverTitle,
+  moveDue,
+  overdueCount,
+  rowTime,
+  todaySummary,
+  unplannedLine,
+} from "./today";
 
 const now = new Date(2026, 11, 22, 14, 0); // Tuesday 14:00, local time
 const at = (day: number, h: number, m = 0) => new Date(2026, 11, day, h, m).toISOString();
@@ -184,5 +195,46 @@ describe("rowTime", () => {
 
   it("completed: when it was completed", () => {
     expect(rowTime(task("x", done), true, now)).toBe("12:05");
+  });
+});
+
+describe("beside the plan", () => {
+  const settings = { focusStart: "10:00", focusEnd: "15:00", defaultMinutes: { deep: 90, quick: 30, normal: 30 } };
+  const yesterday = (id: string) => task(id, { dueAt: at(21, 18) });
+
+  it("the empty plan counts Dərin and Vacib tasks with their lengths, overdue included, Adi not", () => {
+    const g = groupToday(
+      [
+        yesterday("late"), // 30
+        task("deep", { kind: "Deep" }), // 90
+        task("own", { estimateMinutes: 45 }),
+        task("adi", { kind: "Normal", estimateMinutes: 120 }),
+        task("finished", done),
+      ],
+      now,
+    );
+    expect(emptyPlanSummary(g, settings)).toBe("3 iş, təxminən 2 saat 45 dəq");
+  });
+
+  it("nothing to plan: no summary", () => {
+    expect(emptyPlanSummary(groupToday([task("adi", { kind: "Normal" })], now), settings)).toBeNull();
+  });
+
+  it("the phone's line", () => {
+    expect(unplannedLine([], [task("a")], now)).toBe("1 iş plansızdır");
+    expect(unplannedLine([yesterday("a"), yesterday("b")], [task("c"), task("d"), task("e")], now)).toBe(
+      "5 iş plansızdır · 2-si dünəndən",
+    );
+    const three = [yesterday("a"), yesterday("b"), task("c", { dueAt: at(18, 9) })];
+    expect(unplannedLine(three, [], now)).toBe("3 iş plansızdır · 3-ü əvvəlki günlərdən");
+    const many = (n: number) => Array.from({ length: n }, (_, i) => yesterday(String(i)));
+    expect([1, 6, 9, 10, 20, 26, 40].map((n) => unplannedLine(many(n), [], now).match(/-(\S+)/)![1])).toEqual(
+      ["i", "sı", "u", "u", "si", "sı", "ı"],
+    );
+  });
+
+  it("the heading of the leftover group", () => {
+    expect(leftoverTitle([yesterday("a")], now)).toBe("Dünəndən qalanlar");
+    expect(leftoverTitle([task("c", { dueAt: at(18, 9) })], now)).toBe("Əvvəlki günlərdən qalanlar");
   });
 });

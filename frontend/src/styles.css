@@ -415,6 +415,39 @@ button.overdue-bar { padding-right: 16px; cursor: pointer; }
 .plan-block-time { flex: none; font-family: var(--mono); font-size: 11px; line-height: 14px; white-space: nowrap; }
 .plan-block.short { flex-direction: row; align-items: center; justify-content: space-between; gap: 8px; }
 
+/* Over the grid's visible part, not inside what scrolls. */
+.plan-empty {
+  position: absolute; z-index: 3; inset: 0; margin: auto; width: min(340px, calc(100% - 32px)); height: fit-content;
+  display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 24px 20px 10px; text-align: center;
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.08);
+}
+.plan-empty > svg { color: var(--accent); }
+.plan-empty .btn { margin-top: 8px; }
+.plan-self { min-height: 44px; padding: 0 12px; border: 0; background: none; cursor: pointer; }
+
+.unplanned-panel { flex: 0 1 300px; min-width: 280px; max-width: 320px; display: flex; flex-direction: column; gap: 18px; }
+.unplanned-group ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.unplanned-title { margin-bottom: 8px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.unplanned-title.late, .unplanned-meta .late { color: var(--now); }
+.unplanned-card {
+  width: 100%; min-height: 56px; padding: 10px 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface);
+  text-align: left; cursor: pointer;
+}
+.unplanned-card:hover { border-color: var(--accent); }
+.unplanned-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.unplanned-name { font-weight: 500; overflow-wrap: anywhere; }
+.unplanned-meta { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--muted); }
+/* Phone: the line above the grid, and its sheet. */
+.unplanned-line {
+  display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 0 16px; text-align: left; font-weight: 500;
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); cursor: pointer;
+}
+.unplanned-line svg { flex: none; color: var(--muted); }
+.sheet .unplanned-group + .unplanned-group { margin-top: 18px; }
+.sheet .unplanned-group li { padding-bottom: 8px; border-bottom: 1px solid var(--line-soft); }
+.unplanned-open { flex: 1; min-width: 0; min-height: 44px; padding: 4px 0; border: 0; background: none; text-align: left; cursor: pointer; }
+.btn-place { flex: none; padding: 0 12px; font-size: 13px; }
+
 /* ---------- detail panel ---------- */
 .detail { display: flex; flex-direction: column; gap: 18px; padding: 22px; position: sticky; top: 20px; }
 .detail-title { flex: 1; min-width: 0; font-size: 19px; font-weight: 700; letter-spacing: -0.01em; line-height: 1.3; resize: none; field-sizing: content; }
