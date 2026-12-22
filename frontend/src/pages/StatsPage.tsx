@@ -3,6 +3,7 @@ import { az } from "date-fns/locale";
 import { useState } from "react";
 import { useLogout, useStats } from "../api/hooks";
 import type { DayStat, GroupStat, Habit, Stats } from "../api/types";
+import { BackToAreas } from "../components/BackLink";
 import { CheckIcon } from "../components/Icons";
 import { fromDateKey, toDateKey } from "../lib/dates";
 import { priorityLabel } from "../lib/labels";
@@ -32,6 +33,7 @@ export function StatsPage() {
 
   return (
     <div className="page">
+      {phone ? <BackToAreas /> : null}
       <header className="page-header">
         <div className={phone ? "grow" : undefined}>
           <p className="eyebrow">

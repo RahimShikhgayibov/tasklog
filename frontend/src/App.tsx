@@ -6,6 +6,8 @@ import { TabBar } from "./components/TabBar";
 import { calendarNotice, calendarNoticeText, nextTarget, withoutParams, type CalendarNotice } from "./lib/calendarRedirect";
 import { usePhone } from "./lib/usePhone";
 import { useWakingServer, WakingContext } from "./lib/waking";
+import { AreaPage } from "./pages/AreaPage";
+import { AreasPage } from "./pages/AreasPage";
 import { LoginPage, StartingScreen } from "./pages/LoginPage";
 import { LogPage } from "./pages/LogPage";
 import { StatsPage } from "./pages/StatsPage";
@@ -39,6 +41,8 @@ export function App() {
             <Route path="/all" element={<TasksPage view="all" />} />
             <Route path="/completed" element={<TasksPage view="completed" />} />
             <Route path="/category/:id" element={<TasksPage view="category" />} />
+            <Route path="/areas" element={<AreasPage />} />
+            <Route path="/areas/:id" element={<AreaPage />} />
             <Route path="/log" element={<LogPage />} />
             <Route path="/stats" element={<StatsPage />} />
             <Route path="*" element={<Navigate to="/" replace />} />

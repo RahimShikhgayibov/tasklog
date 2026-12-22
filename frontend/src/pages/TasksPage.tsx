@@ -6,6 +6,7 @@ import type { Category, Task } from "../api/types";
 import { BottomSheet } from "../components/BottomSheet";
 import { CalendarLost } from "../components/CalendarLost";
 import { DayGrid } from "../components/DayGrid";
+import { ErrorBox } from "../components/ErrorBox";
 import { PlusIcon, RepeatIcon, SearchIcon } from "../components/Icons";
 import { ListChips } from "../components/ListChips";
 import { OverdueBar } from "../components/OverdueBar";
@@ -539,14 +540,6 @@ function EmptyState() {
     <div className="empty">
       <p className="strong">Burada tapşırıq yoxdur.</p>
       <p className="muted small">{phone ? "“+” düyməsi ilə" : "Yuxarıdakı sətirdən"} yenisini əlavə et.</p>
-    </div>
-  );
-}
-
-function ErrorBox({ message }: { message: string }) {
-  return (
-    <div className="error-box" role="alert">
-      <strong>Serverlə əlaqə alınmadı.</strong> Backend işləyir? ({message})
     </div>
   );
 }
