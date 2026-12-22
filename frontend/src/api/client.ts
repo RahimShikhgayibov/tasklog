@@ -2,6 +2,7 @@ import type {
   ActivityAction,
   ActivityPage,
   ActivitySummary,
+  CalendarEvents,
   Category,
   CompleteTaskResult,
   CreateTaskInput,
@@ -125,6 +126,18 @@ export const api = {
     /** Plans today, like the bot's /plan. */
     planToday: () => request<DayPlan>("/plan", { method: "POST" }),
     settings: () => request<PlannerSettings>("/planner/settings"),
+  },
+
+  calendar: {
+    /** The day's meetings; null when this server has no Google Calendar (404). */
+    events: async (date: string) => {
+      try {
+        return await request<CalendarEvents>(`/calendar/events${qs({ date })}`);
+      } catch (e) {
+        if (e instanceof ApiError && e.status === 404) return null;
+        throw e;
+      }
+    },
   },
 
   categories: {

@@ -8,19 +8,22 @@ export const HOUR_PX = 80;
 const MIN_BLOCK_MINUTES = 15;
 const DAY_MINUTES = 24 * 60;
 
+/** Anything with a time today: a task's block or a meeting. */
+export type Timed = Pick<Task, "plannedStart" | "plannedEnd">;
+
 export const px = (minutes: number) => (minutes * HOUR_PX) / 60;
 
 export const minuteOfDay = (d: Date) => d.getHours() * 60 + d.getMinutes();
 
 /** Minutes from midnight. The end comes from the length, so a block over midnight stops at 24:00. */
-function span(t: Task): { start: number; end: number } {
+export function span(t: Timed): { start: number; end: number } {
   const from = new Date(t.plannedStart!);
   const start = minuteOfDay(from);
   return { start, end: Math.min(start + differenceInMinutes(new Date(t.plannedEnd!), from), DAY_MINUTES) };
 }
 
 /** The hours shown: 9–20, extended to whole hours when a block lies outside. */
-export function gridHours(planned: Task[]): { first: number; last: number } {
+export function gridHours(planned: Timed[]): { first: number; last: number } {
   const spans = planned.map(span);
   return {
     first: Math.min(9, ...spans.map((s) => Math.floor(s.start / 60))),
@@ -28,8 +31,9 @@ export function gridHours(planned: Task[]): { first: number; last: number } {
   };
 }
 
-export interface PlacedBlock {
-  task: Task;
+export interface PlacedBlock<T extends Timed = Task> {
+  /** What was placed: a task, or a meeting. */
+  task: T;
   /** From the top of the grid, px. */
   top: number;
   height: number;
@@ -39,7 +43,7 @@ export interface PlacedBlock {
 }
 
 /** Where each block goes, in order of start. `firstHour` is the top of the grid. */
-export function layoutBlocks(planned: Task[], firstHour: number): PlacedBlock[] {
+export function layoutBlocks<T extends Timed>(planned: T[], firstHour: number): PlacedBlock<T>[] {
   const items = planned
     .map((task) => {
       const { start, end } = span(task);
@@ -47,8 +51,8 @@ export function layoutBlocks(planned: Task[], firstHour: number): PlacedBlock[] 
     })
     .sort((a, b) => a.start - b.start || b.end - a.end);
 
-  const placed: PlacedBlock[] = [];
-  let group: PlacedBlock[] = []; // blocks that overlap, directly or through one another
+  const placed: PlacedBlock<T>[] = [];
+  let group: PlacedBlock<T>[] = []; // blocks that overlap, directly or through one another
   let columnEnds: number[] = [];
 
   for (const { task, start, end } of items) {

@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
 import { useParams, useSearchParams } from "react-router";
 import type { TaskQuery } from "../api/client";
-import { useCategories, usePlannerSettings, usePlanToday, useTaskMutations, useTasks } from "../api/hooks";
+import { useCalendarEvents, useCategories, usePlannerSettings, usePlanToday, useTaskMutations, useTasks } from "../api/hooks";
 import type { Category, Task } from "../api/types";
 import { BottomSheet } from "../components/BottomSheet";
+import { CalendarLost } from "../components/CalendarLost";
 import { DayGrid } from "../components/DayGrid";
 import { PlusIcon, RepeatIcon, SearchIcon } from "../components/Icons";
 import { ListChips } from "../components/ListChips";
@@ -15,6 +16,7 @@ import { TaskDetail } from "../components/TaskDetail";
 import { TaskRow } from "../components/TaskRow";
 import { UnplannedLine, UnplannedPanel } from "../components/UnplannedTasks";
 import { formatDayHeading, formatLongDate, todayPlanRange, todayRange, toDateKey } from "../lib/dates";
+import { meetingBlocks, meetingsView, readMeetings, saveMeetings } from "../lib/meetings";
 import { emptyPlanSummary, groupToday, moveDue, todaySummary, type TodayGroups } from "../lib/today";
 import { hidePlanEmpty, isPlanEmptyHidden, readTodayView, saveTodayView } from "../lib/todayView";
 import { usePhone } from "../lib/usePhone";
@@ -146,6 +148,17 @@ export function TasksPage({ view }: { view: TaskView }) {
   const [selfPlanned, setSelfPlanned] = useState<string | null>(null);
   const planEmpty = blocks.length === 0 && selfPlanned !== dayKey && !isPlanEmptyHidden(dayKey);
 
+  // Google's meetings. This device keeps today's last good answer, for when Google cannot be read.
+  const calendar = useCalendarEvents(dayKey, showPlan);
+  useEffect(() => {
+    if (!calendar.data || calendar.data.error) return;
+    saveMeetings(dayKey, { savedAt: new Date(calendar.dataUpdatedAt).toISOString(), events: calendar.data.events });
+  }, [calendar.data, calendar.dataUpdatedAt, dayKey]);
+  const { meetings, lost } = useMemo(() => {
+    const view = meetingsView(calendar.data, readMeetings(dayKey));
+    return { meetings: meetingBlocks(view.meetings, dayKey), lost: view.lost };
+  }, [calendar.data, dayKey]);
+
   const planReady = showPlan && !loading && !main.error && !planEmpty;
   const leftover = today?.overdue.filter((t) => todayPlanRange(t, now) === null) ?? [];
   const unplanned = today?.unplanned ?? [];
@@ -276,10 +289,14 @@ export function TasksPage({ view }: { view: TaskView }) {
             <UnplannedLine leftover={leftover} unplanned={unplanned} categoryById={categoryById} onOpen={(t) => select(t.id)} />
           ) : null}
 
+          {showPlan && !loading && !main.error && lost ? <CalendarLost since={lost.since} /> : null}
+
           {loading ? null : today && showPlan ? (
             main.error ? null : (
               <DayGrid
                 planned={blocks}
+                meetings={meetings}
+                meetingsOld={lost !== null}
                 categoryById={categoryById}
                 selectedId={selectedId}
                 onSelect={(id) => select(id === selectedId ? null : id)}

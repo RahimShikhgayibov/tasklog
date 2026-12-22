@@ -1,13 +1,18 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { usePlannerSettings } from "../api/hooks";
-import type { Category, Task } from "../api/types";
+import type { Category, Meeting, Task } from "../api/types";
 import { formatTime, formatTimeRange } from "../lib/dates";
 import { blockLook, gridHours, HOUR_PX, layoutBlocks, minuteOfDay, px, type PlacedBlock } from "../lib/dayGrid";
-import { CheckIcon, LockIcon } from "./Icons";
+import type { MeetingBlock as MeetingSlot } from "../lib/meetings";
+import { CalendarIcon, CheckIcon, LockIcon } from "./Icons";
+import { MeetingInfo } from "./MeetingInfo";
 
 interface Props {
   /** The tasks with a block today. */
   planned: Task[];
+  meetings: MeetingSlot[];
+  /** The meetings are from the last time Google could be read. */
+  meetingsOld: boolean;
   categoryById: Map<string, Category>;
   selectedId: string | null;
   onSelect: (id: string) => void;
@@ -16,9 +21,10 @@ interface Props {
 }
 
 /** Today as hours from top to bottom, with a card for each plan block. */
-export function DayGrid({ planned, categoryById, selectedId, onSelect, children }: Props) {
+export function DayGrid({ planned, meetings, meetingsOld, categoryById, selectedId, onSelect, children }: Props) {
   const { focusStart, focusEnd } = usePlannerSettings();
-  const { first, last } = gridHours(planned);
+  const { first, last } = gridHours([...planned, ...meetings]);
+  const [opened, setOpened] = useState<{ meeting: Meeting; anchor: HTMLElement } | null>(null);
   const y = (minutes: number) => px(minutes - first * 60);
   const clock = (hhmm: string) => {
     const [h = 0, m = 0] = hhmm.split(":").map(Number);
@@ -44,19 +50,32 @@ export function DayGrid({ planned, categoryById, selectedId, onSelect, children 
           <div className="focus-window" style={{ top: y(clock(focusStart)), height: px(clock(focusEnd) - clock(focusStart)) }} />
           <NowLine first={first} last={last} />
           <div className="day-grid-blocks">
-            {layoutBlocks(planned, first).map((b) => (
-              <PlanBlock
-                key={b.task.id}
-                block={b}
-                category={b.task.categoryId ? categoryById.get(b.task.categoryId) : undefined}
-                selected={b.task.id === selectedId}
-                onSelect={() => onSelect(b.task.id)}
-              />
-            ))}
+            {layoutBlocks<Task | MeetingSlot>([...planned, ...meetings], first).map(({ task: item, ...place }) =>
+              "meeting" in item ? (
+                <MeetingBlock
+                  key={item.id}
+                  meeting={item.meeting}
+                  place={place}
+                  old={meetingsOld}
+                  open={opened?.meeting === item.meeting}
+                  onOpen={(anchor) => setOpened({ meeting: item.meeting, anchor })}
+                />
+              ) : (
+                <PlanBlock
+                  key={item.id}
+                  task={item}
+                  place={place}
+                  category={item.categoryId ? categoryById.get(item.categoryId) : undefined}
+                  selected={item.id === selectedId}
+                  onSelect={() => onSelect(item.id)}
+                />
+              ),
+            )}
           </div>
         </div>
       </div>
       {children}
+      {opened ? <MeetingInfo {...opened} onClose={() => setOpened(null)} /> : null}
     </div>
   );
 }
@@ -85,30 +104,75 @@ function NowLine({ first, last }: { first: number; last: number }) {
   );
 }
 
+type Place = Omit<PlacedBlock, "task">;
+
+const placeStyle = ({ top, height, column, columns }: Place) => ({
+  top,
+  height,
+  left: `${(column / columns) * 100}%`,
+  width: `calc(${100 / columns}% - ${column < columns - 1 ? 4 : 0}px)`,
+});
+
+/** As many lines of the title as fit above the time. */
+const titleLines = (height: number) => ({ WebkitLineClamp: Math.max(1, Math.floor((height - 24) / 15)) });
+
+function MeetingBlock({
+  meeting,
+  place,
+  old,
+  open,
+  onOpen,
+}: {
+  meeting: Meeting;
+  place: Place;
+  old: boolean;
+  open: boolean;
+  onOpen: (anchor: HTMLElement) => void;
+}) {
+  return (
+    <button
+      type="button"
+      className={`plan-block meeting${place.height < 40 ? " short" : ""}${old ? " old" : ""}`}
+      style={placeStyle(place)}
+      aria-haspopup="dialog"
+      aria-expanded={open}
+      onClick={(e) => onOpen(e.currentTarget)}
+    >
+      <span className="plan-block-title" style={titleLines(place.height)}>
+        <CalendarIcon size={12} />
+        <span className="sr-only">Görüş: </span>
+        {meeting.title}
+      </span>
+      <span className="plan-block-time">{formatTimeRange(meeting.start, meeting.end)}</span>
+    </button>
+  );
+}
+
 function PlanBlock({
-  block: { task, top, height, column, columns },
+  task,
+  place,
   category,
   selected,
   onSelect,
 }: {
-  block: PlacedBlock;
+  task: Task;
+  place: Place;
   category?: Category;
   selected: boolean;
   onSelect: () => void;
 }) {
   const done = task.isCompleted;
-  const classes = ["plan-block", done ? "done" : blockLook(task, category), height < 40 ? "short" : "", selected ? "selected" : ""];
+  const classes = ["plan-block", done ? "done" : blockLook(task, category), place.height < 40 ? "short" : "", selected ? "selected" : ""];
 
   return (
     <button
       type="button"
       className={classes.filter(Boolean).join(" ")}
-      style={{ top, height, left: `${(column / columns) * 100}%`, width: `calc(${100 / columns}% - ${column < columns - 1 ? 4 : 0}px)` }}
+      style={placeStyle(place)}
       aria-pressed={selected}
       onClick={onSelect}
     >
-      {/* As many lines of the title as fit above the time. */}
-      <span className="plan-block-title" style={{ WebkitLineClamp: Math.max(1, Math.floor((height - 24) / 15)) }}>
+      <span className="plan-block-title" style={titleLines(place.height)}>
         {done ? (
           <>
             <CheckIcon size={12} />

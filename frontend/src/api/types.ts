@@ -75,6 +75,22 @@ export interface DayPlan {
   unplanned: { taskId: string; reason: UnplannedReason }[];
 }
 
+/** A meeting from the user's Google Calendar. Never stored on the server. */
+export interface Meeting {
+  title: string;
+  start: string;
+  end: string;
+}
+
+/** The answer to GET /api/calendar/events. */
+export interface CalendarEvents {
+  events: Meeting[];
+  /** The last time Google was read; null = never. */
+  lastSyncAt: string | null;
+  /** Why there are no events; null when Google was read. */
+  error: string | null;
+}
+
 export interface PlannerSettings {
   /** The focus window, "HH:mm" local. */
   focusStart: string;

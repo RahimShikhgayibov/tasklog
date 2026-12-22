@@ -402,6 +402,8 @@ button.overdue-bar { padding-right: 16px; cursor: pointer; }
 .plan-block.focus { background: var(--focus-bg); color: var(--focus-ink); border-color: var(--focus-line); }
 .plan-block.quick { background: var(--quick-bg); color: var(--quick-ink); border-color: var(--quick-line); }
 .plan-block.personal { background: var(--personal-bg); color: var(--personal-ink); border-color: var(--personal-line); }
+.plan-block.meeting { background: var(--meeting-bg); color: var(--meeting-ink); border-color: var(--meeting-line); }
+.plan-block.meeting.old { border-style: dashed; opacity: 0.75; }
 .plan-block.done { background: var(--surface-muted); color: var(--muted); }
 /* 2px, without moving the text. */
 .plan-block.selected { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
@@ -414,6 +416,21 @@ button.overdue-bar { padding-right: 16px; cursor: pointer; }
 .plan-block.done .plan-block-title { text-decoration: line-through; }
 .plan-block-time { flex: none; font-family: var(--mono); font-size: 11px; line-height: 14px; white-space: nowrap; }
 .plan-block.short { flex-direction: row; align-items: center; justify-content: space-between; gap: 8px; }
+
+/* A meeting's name and time: beside its block, or in a sheet on a phone. */
+.meeting-info { display: flex; flex-direction: column; gap: 6px; overflow-wrap: anywhere; }
+.meeting-popover {
+  position: fixed; inset: auto; width: max-content; max-width: 300px; margin: 0; padding: 14px 16px; color: var(--ink);
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+}
+.meeting-popover:not(:popover-open) { display: none; }
+.meeting-source { display: flex; align-items: center; gap: 6px; }
+/* Google cannot be read. */
+.calendar-lost {
+  display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 16px; border-radius: 12px; font-size: 13px;
+  background: var(--quick-bg); color: var(--quick-ink);
+}
+.calendar-lost .btn { flex: none; }
 
 /* Over the grid's visible part, not inside what scrolls. */
 .plan-empty {
@@ -588,7 +605,7 @@ button.overdue-bar { padding-right: 16px; cursor: pointer; }
   .today-header .header-actions:has(.search) { width: 100%; }
   .today-header .search { flex: 1; width: auto; min-width: 0; }
   .today-header .refresh-plan { order: 2; flex-wrap: wrap; justify-content: flex-end; }
-  .refresh-plan .btn { min-height: 44px; }
+  .refresh-plan .btn, .calendar-lost .btn { min-height: 44px; }
 
   .day-grid-scroll { height: max(360px, calc(100dvh - 365px)); padding-right: 8px; }
 

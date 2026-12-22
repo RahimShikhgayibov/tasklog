@@ -22,6 +22,7 @@ export const keys = {
   journal: ["journal"] as const,
   stats: ["stats"] as const,
   plannerSettings: ["planner-settings"] as const,
+  calendarEvents: (date: string) => ["calendar", "events", date] as const,
 };
 
 // What a change can affect, i.e. what to load again afterwards.
@@ -119,6 +120,15 @@ const DEFAULT_SETTINGS: PlannerSettings = {
 /** The planner's settings; they change only with a deploy, so they are loaded once. */
 export const usePlannerSettings = (): PlannerSettings =>
   useQuery({ queryKey: keys.plannerSettings, queryFn: api.planner.settings, staleTime: Infinity }).data ?? DEFAULT_SETTINGS;
+
+/** The day's Google meetings. Each load asks Google, hence the long staleTime. */
+export const useCalendarEvents = (date: string, enabled: boolean) =>
+  useQuery({
+    queryKey: keys.calendarEvents(date),
+    queryFn: () => api.calendar.events(date),
+    staleTime: 5 * 60_000,
+    enabled,
+  });
 
 /**
  * The options of every task write. A plain function (not a hook) so the
