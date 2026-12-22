@@ -1,90 +1,78 @@
-import type { Category, Priority, Task } from "../api/types";
-import { formatDue, formatTime, todayPlanRange } from "../lib/dates";
-import { priorityLabel, recurrenceLabel } from "../lib/labels";
-import { CheckIcon, ClockIcon, RepeatIcon, SubtaskIcon } from "./Icons";
-
-export function PriorityPill({ priority }: { priority: Priority }) {
-  return <span className={`pill pill-${priority.toLowerCase()}`}>{priorityLabel(priority)}</span>;
-}
+import type { Category, Task } from "../api/types";
+import { todayPlanRange } from "../lib/dates";
+import { defaultMinutes, kindLabel, recurrenceLabel } from "../lib/labels";
+import { lateLabel, rowTime } from "../lib/today";
+import { CheckIcon, RepeatIcon, SubtaskIcon } from "./Icons";
+import { KindIcon } from "./KindIcon";
 
 interface Props {
   task: Task;
   category?: Category;
   selected: boolean;
+  /** The deadline has passed: the date is red. */
   overdue?: boolean;
+  /** On "Bu gün" the time column has no day, and shows the plan block. */
+  onToday?: boolean;
   onSelect: () => void;
   onToggle: () => void;
 }
 
-export function TaskRow({ task, category, selected, overdue, onSelect, onToggle }: Props) {
-  if (task.isCompleted) {
-    return (
-      <div className={selected ? "task-row done selected" : "task-row done"}>
-        <button type="button" className="check-hit" aria-label="Tamamlanmamış kimi işarələ" onClick={onToggle}>
-          <span className="check checked">
-            <CheckIcon size={13} strokeWidth={3} />
-          </span>
-        </button>
-        <button type="button" className="task-main" onClick={onSelect}>
-          <span className="task-title">{task.title}</span>
-        </button>
-        {task.completedAt ? <span className="mono muted small">{formatTime(new Date(task.completedAt))}</span> : null}
-      </div>
-    );
-  }
-
+/**
+ * One line on desktop; on a phone the title has its own line and the rest
+ * goes under it (same markup, see "task rows" in styles.css).
+ */
+export function TaskRow({ task, category, selected, overdue, onToday = false, onSelect, onToggle }: Props) {
+  const done = task.isCompleted;
   const doneSubs = task.subTasks.filter((s) => s.isDone).length;
-  const plan = todayPlanRange(task);
+  const time = rowTime(task, onToday);
+  const lateSince = lateLabel(task);
+  const late = overdue && !(onToday && todayPlanRange(task)); // a plan block is not a deadline
 
   return (
-    <div className={selected ? "task-row selected" : "task-row"}>
-      <button type="button" className="check-hit" aria-label="Tamamlandı kimi işarələ" onClick={onToggle}>
-        <span className="check" />
+    <div className={`task-row${done ? " done" : ""}${selected ? " selected" : ""}`}>
+      <button
+        type="button"
+        className="check-hit"
+        aria-label={done ? "Tamamlanmamış kimi işarələ" : "Tamamlandı kimi işarələ"}
+        onClick={onToggle}
+      >
+        <span className={done ? "check checked" : "check"}>
+          {done ? <CheckIcon size={13} strokeWidth={3} /> : null}
+        </span>
       </button>
       {/* The whole text area opens the detail panel. */}
       <button type="button" className="task-main" onClick={onSelect} aria-pressed={selected}>
         <span className="task-title">{task.title}</span>
         <span className="task-meta">
-          {task.kind === "Deep" ? (
-            <span className="meta-item" title="Dərin fokus" aria-label="Dərin fokus">
-              🎯
-            </span>
-          ) : null}
-          <PriorityPill priority={task.priority} />
-          {task.dueAt ? (
-            <span className={overdue ? "meta-item overdue" : "meta-item"}>
-              <ClockIcon size={13} />
-              {formatDue(task.dueAt)}
-            </span>
-          ) : null}
-          {plan ? (
-            <span className="meta-item" title="Günün planındakı vaxt">
-              Plan {plan}
-            </span>
-          ) : null}
-          {category ? (
-            <span className="meta-item">
-              <span className="dot" style={{ background: category.color }} />
-              {category.name}
-            </span>
-          ) : null}
+          {lateSince ? <span className="pill pill-late">{lateSince}</span> : null}
+          {task.priority === "High" ? <span className="pill pill-high">Yüksək</span> : null}
           {task.subTasks.length > 0 ? (
-            <span className="meta-item">
+            <span className="meta-item" title="Alt tapşırıqlar">
               <SubtaskIcon size={13} />
               {doneSubs}/{task.subTasks.length}
             </span>
           ) : null}
           {task.recurrence !== "None" ? (
-            <span className="meta-item recur">
+            <span className="meta-item recur" title={recurrenceLabel(task.recurrence)}>
               <RepeatIcon size={13} />
-              {recurrenceLabel(task.recurrence)}
+              <span className="sr-only">{recurrenceLabel(task.recurrence)}</span>
             </span>
           ) : null}
-          {task.tags.map((t) => (
-            <span key={t} className="tag-text">
-              #{t}
-            </span>
-          ))}
+          <span className="meta-item meta-kind" title={kindLabel(task.kind)}>
+            <KindIcon kind={task.kind} />
+            <span className="sr-only">{kindLabel(task.kind)}, </span>
+            {task.estimateMinutes ?? defaultMinutes(task.kind)} dəq
+          </span>
+          <span className="meta-item meta-category" title={category?.name}>
+            {category ? (
+              <>
+                <span className="dot" style={{ background: category.color }} />
+                {/* Desktop: the dot only (the name is for screen readers); a phone writes it. */}
+                <span className="category-name">{category.name}</span>
+              </>
+            ) : null}
+          </span>
+          <span className={late ? "meta-time overdue" : "meta-time"}>{time}</span>
         </span>
       </button>
     </div>

@@ -5,6 +5,7 @@ import type { Priority, Recurrence, Task, TaskKind, UpdateTaskInput } from "../a
 import { formatTime, fromLocalInputValue, toLocalInputValue, todayPlanRange } from "../lib/dates";
 import { defaultMinutes, describeAction, describeChange, KINDS, PRIORITIES, RECURRENCES } from "../lib/labels";
 import { isNoopPatch } from "../lib/taskCache";
+import { KindIcon } from "./KindIcon";
 import { CheckIcon, CloseIcon, PlusIcon, TrashIcon } from "./Icons";
 
 interface Props {
@@ -158,18 +159,22 @@ function DetailForm({ task, onClose }: { task: Task; onClose: () => void }) {
         </select>
 
         <label htmlFor="detail-kind">Növ</label>
-        <select
-          id="detail-kind"
-          className="input"
-          value={task.kind}
-          onChange={(e) => save({ kind: e.target.value as TaskKind })}
-        >
-          {KINDS.map((k) => (
-            <option key={k.value} value={k.value}>
-              {k.icon} {k.label}
-            </option>
-          ))}
-        </select>
+        {/* An <option> holds only text, so the icon stands beside the list. */}
+        <div className="row gap-8">
+          <KindIcon kind={task.kind} size={18} />
+          <select
+            id="detail-kind"
+            className="input grow"
+            value={task.kind}
+            onChange={(e) => save({ kind: e.target.value as TaskKind })}
+          >
+            {KINDS.map((k) => (
+              <option key={k.value} value={k.value}>
+                {k.label}
+              </option>
+            ))}
+          </select>
+        </div>
 
         <label htmlFor="detail-estimate">Müddət (dəq)</label>
         <input

@@ -27,6 +27,22 @@
   --good-ink: #1e6b43;
   --recur-ink: #0f766e;
 
+  /* Task kinds and the day plan. Tokens bound to another one follow it into dark mode. */
+  --focus-bg: var(--accent-soft);
+  --focus-ink: var(--accent-ink);
+  --focus-line: var(--accent-soft-strong);
+  --quick-bg: #fbf3e2;
+  --quick-ink: var(--med-ink);
+  --quick-line: #efd9a8;
+  --meeting-bg: var(--low-bg);
+  --meeting-ink: var(--low-ink);
+  --meeting-line: #dadde2;
+  --personal-bg: #e6f3f1;
+  --personal-ink: var(--recur-ink);
+  --personal-line: #bfe0da;
+  --now: var(--high-ink);
+  --grid-line: #ecece7;
+
   --radius: 12px;
   --radius-lg: 16px;
   --font: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -62,6 +78,13 @@
     --good-bg: #173326;
     --good-ink: #7fd3a5;
     --recur-ink: #5fd0c3;
+
+    --quick-bg: var(--med-bg);
+    --quick-line: #5a4718;
+    --meeting-line: #383b40;
+    --personal-bg: #173330;
+    --personal-line: #24504a;
+    --grid-line: #26282b;
     color-scheme: dark;
   }
 }
@@ -75,6 +98,8 @@ body {
   font-size: 14px;
   line-height: 1.45;
   -webkit-font-smoothing: antialiased;
+  /* The page reaches the screen edges (viewport-fit=cover); keep clear of a notch in landscape. */
+  padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
 }
 button, input, select, textarea { font: inherit; color: inherit; }
 h1, h2, h3, p { margin: 0; }
@@ -130,7 +155,8 @@ a { color: var(--accent-ink); }
 .card-title { font-size: 17px; font-weight: 700; }
 .section-label { font-size: 14px; font-weight: 600; }
 .section-title { font-size: 13px; font-weight: 600; color: var(--muted); letter-spacing: 0.02em; }
-.section-title.danger { color: var(--high-ink); }
+.group-title { padding: 14px 16px 6px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.day-summary { margin-top: 6px; min-height: 20px; color: var(--muted); }
 .day-heading { font-size: 12px; font-weight: 600; letter-spacing: 0.06em; color: var(--muted); margin-bottom: 6px; }
 .field-label { font-size: 13px; font-weight: 600; }
 .tag-text { color: var(--accent-ink); }
@@ -218,6 +244,7 @@ a { color: var(--accent-ink); }
 }
 .search input { flex: 1; min-width: 0; border: 0; outline: none; background: transparent; color: var(--ink); }
 .search:focus-within { border-color: var(--accent); }
+.search-btn { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
 
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chip {
@@ -238,11 +265,10 @@ a { color: var(--accent-ink); }
 
 .pill { font-size: 12px; font-weight: 600; padding: 2px 9px; border-radius: 999px; white-space: nowrap; }
 .pill-high { background: var(--high-bg); color: var(--high-ink); }
-.pill-medium { background: var(--med-bg); color: var(--med-ink); }
-.pill-low { background: var(--low-bg); color: var(--low-ink); }
+.kind-deep { color: var(--focus-ink); flex: none; }
+.kind-quick { color: var(--quick-ink); flex: none; }
 .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex: none; }
 
-.progress-line { display: flex; align-items: center; gap: 12px; }
 .progress { flex: 1; height: 6px; border-radius: 999px; background: var(--line); overflow: hidden; }
 .progress > div { height: 100%; background: var(--accent); border-radius: 999px; transition: width 0.25s; }
 .progress.thin { height: 4px; flex: none; }
@@ -253,22 +279,29 @@ a { color: var(--accent-ink); }
 .error-box { padding: 12px 16px; border-radius: var(--radius); background: var(--high-bg); color: var(--high-ink); font-size: 13px; }
 
 /* ---------- quick add ---------- */
-.quick-add { padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+.quick-add { position: relative; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
 .quick-add-line { display: flex; align-items: center; gap: 10px; }
 .quick-add-hints { display: flex; flex-wrap: wrap; gap: 6px; }
-.quick-add-help { display: flex; flex-wrap: wrap; gap: 6px; color: var(--muted); font-size: 12px; }
+.quick-add-help {
+  position: absolute; z-index: 4; top: calc(100% + 6px); left: -1px; right: -1px; padding: 12px 16px;
+  display: flex; flex-wrap: wrap; gap: 6px; color: var(--muted); font-size: 12px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+}
+/* A sheet scrolls, so nothing can hang out of it: the help is part of the form. */
+.sheet .quick-add { padding: 0; border: 0; border-radius: 0; }
+.sheet .quick-add-help { position: static; padding: 0; border: 0; box-shadow: none; }
 .quick-add-help code {
   font-family: var(--mono); font-size: 11px; padding: 2px 6px; border-radius: 5px; background: var(--line-soft);
 }
 
 /* ---------- task rows ---------- */
-.task-row {
-  display: flex; align-items: flex-start; gap: 4px; padding: 6px 12px 6px 4px; border-radius: var(--radius);
-  background: var(--surface); border: 1px solid var(--line);
-}
-.task-row.selected { background: var(--selected-bg); border-color: var(--accent); box-shadow: inset 0 0 0 0.5px var(--accent); }
-.task-row.done { background: var(--surface-muted); border-color: var(--line-soft); align-items: center; }
+/* A white card; the rows inside are divided by a thin line. */
+.task-list { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); overflow: hidden; }
+.task-row { display: flex; align-items: center; min-height: 48px; padding: 0 16px 0 4px; }
+.task-row + .task-row, .task-group + .task-group { border-top: 1px solid var(--line-soft); }
+.task-row.selected { background: var(--selected-bg); box-shadow: inset 0 0 0 1px var(--accent); }
 .task-row.done .task-title { color: var(--muted); text-decoration: line-through; }
+.task-row :focus-visible { outline-offset: -2px; border-radius: 8px; }
 .check-hit {
   width: 44px; height: 44px; flex: none; display: flex; align-items: center; justify-content: center;
   border: 0; background: transparent; cursor: pointer; padding: 0;
@@ -280,14 +313,53 @@ a { color: var(--accent-ink); }
 .check-hit:hover .check { border-color: var(--accent); }
 .check.checked { background: var(--accent); border-color: var(--accent); color: #fff; }
 .task-main {
-  flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; padding: 10px 0; border: 0;
+  flex: 1; min-width: 0; min-height: 48px; display: flex; align-items: center; gap: 12px; padding: 8px 0; border: 0;
   background: transparent; text-align: left; cursor: pointer;
 }
-.task-title { font-size: 15px; font-weight: 500; overflow-wrap: anywhere; }
-.task-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: 12px; color: var(--muted); }
-.meta-item { display: inline-flex; align-items: center; gap: 5px; }
-.meta-item.overdue { color: var(--high-ink); font-weight: 600; }
-.meta-item.recur { color: var(--recur-ink); font-weight: 500; }
+.task-title { flex: 1; min-width: 0; font-size: 14px; font-weight: 500; overflow-wrap: anywhere; }
+.task-meta { flex: none; display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--muted); }
+.meta-item { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.meta-item.recur { color: var(--recur-ink); }
+/* Fixed widths, so icons, dots and hours line up from row to row. */
+.meta-kind { min-width: 66px; }
+.meta-category { min-width: 8px; }
+.meta-time { min-width: 96px; text-align: right; white-space: nowrap; font-family: var(--mono); font-size: 12px; }
+.meta-time.overdue { color: var(--high-ink); }
+.pill-late { background: var(--high-bg); color: var(--now); }
+.category-name {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
+}
+
+/* While the list loads: a box and a line where the checkbox and the title will be. */
+.skeleton-row {
+  height: 48px;
+  background:
+    linear-gradient(var(--track) 0 0) 16px 50% / 20px 20px no-repeat,
+    linear-gradient(var(--track) 0 0) 48px 50% / 55% 12px no-repeat;
+}
+.skeleton-row:nth-of-type(even) { background-size: 20px 20px, 35% 12px; }
+.skeleton-row + .skeleton-row { border-top: 1px solid var(--line-soft); }
+
+/* ---------- overdue bar ("Bu gün") ---------- */
+.overdue-bar {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 52px; padding: 7px 8px 7px 16px; font-size: 14px;
+  text-align: left; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+}
+button.overdue-bar { padding-right: 16px; cursor: pointer; }
+.overdue-bar .dot { background: var(--now); }
+.overdue-names { flex: 1; min-width: 0; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.overdue-names button { display: inline; padding: 0; border: 0; background: none; cursor: pointer; }
+.overdue-names button:hover { color: var(--ink); text-decoration: underline; }
+.overdue-names button:focus-visible { outline-offset: -2px; }
+.overdue-list { list-style: none; margin: 8px 0 12px; padding: 0; }
+.overdue-list li { display: flex; flex-direction: column; gap: 4px; padding: 4px 0 12px; border-bottom: 1px solid var(--line-soft); }
+.overdue-open {
+  display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 6px 0; border: 0; background: none; color: var(--ink);
+  font-size: 15px; font-weight: 500; text-align: left; overflow-wrap: anywhere; cursor: pointer;
+}
+.overdue-open svg { flex: none; color: var(--muted); }
+.overdue-all { margin-top: 8px; }
+.overdue-all .btn { flex: 1; min-height: 44px; }
 
 /* ---------- detail panel ---------- */
 .detail { display: flex; flex-direction: column; gap: 18px; padding: 22px; position: sticky; top: 20px; }
@@ -302,6 +374,50 @@ a { color: var(--accent-ink); }
 .history-mini { padding-top: 16px; border-top: 1px solid var(--line-soft); }
 .history-mini-row { display: flex; gap: 12px; font-size: 13px; }
 .history-mini-row > .mono { width: 44px; flex: none; padding-top: 1px; }
+
+/* ---------- phone navigation ---------- */
+/* Runs to the screen edges, so a cut chip shows that there is more. */
+.list-chips { display: flex; gap: 8px; margin: -8px -16px 0; padding: 4px 16px; scroll-padding-inline: 16px; overflow-x: auto; scrollbar-width: none; }
+.list-chips .chip { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 40px; text-decoration: none; white-space: nowrap; }
+.tab-bar {
+  position: fixed; z-index: 5; inset: auto 0 0; display: flex; padding-bottom: env(safe-area-inset-bottom);
+  background: var(--surface); border-top: 1px solid var(--line);
+}
+.tab {
+  flex: 1 1 0; min-width: 0; min-height: 56px; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 4px; font-size: 11px; color: var(--muted); text-decoration: none;
+}
+.tab.active { color: var(--accent-ink); font-weight: 600; }
+.tab:focus-visible { outline-offset: -2px; }
+.fab {
+  position: fixed; z-index: 5; right: 16px; bottom: calc(88px + env(safe-area-inset-bottom)); width: 56px; height: 56px; padding: 0;
+  display: flex; align-items: center; justify-content: center; border: 0; border-radius: 18px;
+  background: var(--accent); color: #fff; box-shadow: 0 6px 16px rgba(0, 0, 0, 0.2); cursor: pointer;
+}
+.text-btn { align-self: flex-start; min-height: 44px; padding: 0 4px; border: 0; background: none; color: var(--muted); cursor: pointer; }
+
+/* ---------- bottom sheet (phones) ---------- */
+.sheet {
+  position: fixed; inset: auto 0 var(--keyboard, 0px); width: 100%; max-width: none; margin: 0; padding: 0; border: 0;
+  max-height: calc(90vh - var(--keyboard, 0px)); flex-direction: column; overflow: hidden;
+  background: var(--surface); color: var(--ink); border-radius: 20px 20px 0 0; animation: sheet-up 0.2s ease-out;
+}
+.sheet[open] { display: flex; }
+.sheet:focus-visible { outline: none; }
+.sheet::backdrop { background: rgba(24, 25, 27, 0.42); animation: sheet-fade 0.2s ease-out; }
+.sheet-handle {
+  flex: none; width: 100%; height: 32px; padding: 0; border: 0; background: transparent; cursor: grab; touch-action: none;
+}
+.sheet-handle::before {
+  content: ""; display: block; width: 40px; height: 5px; margin: 0 auto; border-radius: 999px; background: var(--line);
+}
+.sheet-handle:focus-visible { outline-offset: -4px; border-radius: 20px; }
+.sheet-body { overflow-y: auto; overscroll-behavior: contain; padding: 4px 16px calc(20px + env(safe-area-inset-bottom)); }
+.sheet .detail { position: static; padding: 0; border: 0; border-radius: 0; }
+.sheet-open { overflow: hidden; }
+@keyframes sheet-up { from { transform: translateY(100%); } }
+@keyframes sheet-fade { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .sheet, .sheet::backdrop { animation: none; } }
 
 /* ---------- activity ---------- */
 .activity-row { display: flex; align-items: flex-start; gap: 14px; padding: 10px 0; border-bottom: 1px solid var(--line-soft); }
@@ -356,20 +472,28 @@ a { color: var(--accent-ink); }
 
 /* ---------- small screens ---------- */
 @media (max-width: 720px) {
-  .page { padding: 20px 16px 40px; }
-  /* Sidebar becomes a sticky, horizontally scrolling tab bar. */
-  .sidebar {
-    flex-basis: 100%; flex-direction: row; align-items: center; gap: 4px; padding: 8px 12px;
-    border-right: 0; border-bottom: 1px solid var(--line); overflow-x: auto; position: sticky; top: 0; z-index: 5;
-  }
-  .sidebar .brand-name, .nav-heading, .nav-button:not(.logout), .add-category { display: none; }
-  .nav-bottom { margin-top: 0; }
-  .brand { padding: 0 6px 0 0; }
-  .nav-group { flex-direction: row; gap: 4px; }
-  .nav-link { width: auto; white-space: nowrap; min-height: 40px; }
-  .nav-label { flex: none; }
-  .detail { position: static; }
+  /* Room for the tab bar and the "+" button above it. */
+  .page { padding: 20px 16px calc(160px + env(safe-area-inset-bottom)); }
+  .eyebrow { font-size: 12px; }
+  .page-title { font-size: 26px; }
   .search { width: 100%; }
+  /* Statistika: the period on its own line, so "Çıxış" is in the corner. */
+  .page-header .segmented { width: 100%; }
+  .page-header .segmented > * { flex: 1; }
+
+  .skeleton-row { height: 60px; }
+
+  /* Task row: the title on its own line, everything else under it. */
+  .task-row { align-items: flex-start; min-height: 60px; padding: 4px 16px 4px 4px; }
+  .task-main { flex-direction: column; align-items: stretch; justify-content: center; gap: 4px; min-height: 52px; }
+  .task-title { flex: none; font-size: 15px; }
+  .task-meta { flex-wrap: wrap; gap: 4px 10px; }
+  /* Hour, kind, "Yüksək" first; then the rest in its own order. */
+  .meta-time { order: -3; min-width: 0; text-align: left; }
+  .meta-time:empty, .meta-category:empty { display: none; }
+  .meta-kind { order: -2; min-width: 0; }
+  .task-meta .pill-high { order: -1; }
+  .category-name { position: static; width: auto; height: auto; overflow: visible; clip: auto; white-space: normal; }
 }
 
 /* After connecting Google Calendar (?calendar=connected|denied). */

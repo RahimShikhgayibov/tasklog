@@ -1,19 +1,24 @@
-import { useMemo, useState, type FormEvent } from "react";
+import { useMemo, useState, type FormEvent, type RefObject } from "react";
 import { useCategories, useTaskMutations } from "../api/hooks";
 import type { CreateTaskInput } from "../api/types";
 import { formatDue } from "../lib/dates";
 import { kindLabel, priorityLabel, recurrenceLabel } from "../lib/labels";
 import { parseQuickAdd } from "../lib/quickAdd";
 import { PlusIcon } from "./Icons";
+import { KindIcon } from "./KindIcon";
 
 interface Props {
   /** Defaults applied when the line itself doesn't say (e.g. the current category page). */
   defaults?: Partial<CreateTaskInput>;
   onCreated?: (id: string) => void;
+  /** In the phone's sheet: Esc closes the sheet, not just the syntax help. */
+  inSheet?: boolean;
+  inputRef?: RefObject<HTMLInputElement | null>;
 }
 
-export function QuickAdd({ defaults, onCreated }: Props) {
+export function QuickAdd({ defaults, onCreated, inSheet = false, inputRef }: Props) {
   const [text, setText] = useState("");
+  const [help, setHelp] = useState(false);
   const { data: categories = [] } = useCategories();
   const { create } = useTaskMutations();
 
@@ -62,8 +67,16 @@ export function QuickAdd({ defaults, onCreated }: Props) {
         </label>
         <input
           id="quick-add"
+          ref={inputRef}
           className="bare-input grow"
-          placeholder="Tapşırıq yaz… məs: Hesabat hazırla sabah 15:00 #iş !yüksək @İş ~dərin ~2saat"
+          placeholder="Tapşırıq yaz… məs: Hesabat hazırla sabah 15:00 ~90dəq #iş !yüksək"
+          aria-describedby={help ? "quick-add-help" : undefined}
+          onFocus={() => setHelp(true)}
+          onClick={() => setHelp(true)}
+          onBlur={() => setHelp(false)}
+          onKeyDown={(e) => {
+            if (e.key === "Escape" && !inSheet) setHelp(false);
+          }}
           value={text}
           onChange={(e) => setText(e.target.value)}
           autoComplete="off"
@@ -84,7 +97,12 @@ export function QuickAdd({ defaults, onCreated }: Props) {
             </span>
           ) : null}
           {parsed.recurrence ? <span className="chip-static">{recurrenceLabel(parsed.recurrence)}</span> : null}
-          {parsed.kind ? <span className="chip-static">{kindLabel(parsed.kind)}</span> : null}
+          {parsed.kind ? (
+            <span className="chip-static">
+              <KindIcon kind={parsed.kind} size={12} />
+              {kindLabel(parsed.kind)}
+            </span>
+          ) : null}
           {parsed.estimateMinutes ? <span className="chip-static">~{parsed.estimateMinutes} dəq</span> : null}
           {parsed.tags.map((t) => (
             <span key={t} className="chip-static tag-text">
@@ -92,12 +110,14 @@ export function QuickAdd({ defaults, onCreated }: Props) {
             </span>
           ))}
         </div>
-      ) : (
-        <p className="quick-add-help">
+      ) : null}
+
+      {help ? (
+        <p className="quick-add-help" id="quick-add-help">
           <code>#teq</code> <code>!yüksək</code> <code>@Kateqoriya</code> <code>sabah 15:00</code>{" "}
           <code>20.11</code> <code>hər gün</code> <code>~dərin</code> <code>~45dəq</code>
         </p>
-      )}
+      ) : null}
 
       {create.error ? <p className="form-error">{create.error.message}</p> : null}
     </form>

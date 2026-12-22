@@ -224,7 +224,7 @@ Plan Telegram botu ilə işləyir: hər gün **08:30**-da səhər brifinqindən 
 
 Bütün rəqəmlər `Planner` konfiqurasiya bölməsindən dəyişdirilə bilər (default-lar kodda: `PlannerOptions.cs`), məs. Render-də `Planner__MaxDeepPerDay=3` və ya `Planner__QuickWindows=15:00-18:00, 09:00-10:00`. Heç nə yazmaq lazım deyil.
 
-Vebdə: detal panelində **Növ**, **Müddət (dəq)** və bu günün planı ("Plan: 10:00–11:30"); siyahıda 🎯 işarəsi və planın saatı.
+Vebdə: detal panelində **Növ**, **Müddət (dəq)** və bu günün planı ("Plan: 10:00–11:30"); siyahıda növ ikonu (hədəf = dərin fokus, ildırım = vacib iş), müddət və "Bu gün"də planın saatı.
 
 Məşğul vaxt Google Calendar-dan gəlir (`IBusySource`). Calendar qoşulmayıbsa, heç nə məşğul sayılmır.
 

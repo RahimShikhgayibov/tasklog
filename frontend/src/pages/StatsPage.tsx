@@ -1,11 +1,12 @@
 import { format, subDays } from "date-fns";
 import { az } from "date-fns/locale";
 import { useState } from "react";
-import { useStats } from "../api/hooks";
+import { useLogout, useStats } from "../api/hooks";
 import type { DayStat, GroupStat, Habit, Stats } from "../api/types";
 import { CheckIcon } from "../components/Icons";
 import { fromDateKey, toDateKey } from "../lib/dates";
 import { priorityLabel } from "../lib/labels";
+import { usePhone } from "../lib/usePhone";
 import type { Priority } from "../api/types";
 
 type Period = "week" | "month" | "year";
@@ -21,6 +22,8 @@ const PRIORITY_COLORS: Record<string, string> = { High: "#C2410C", Medium: "#B77
 export function StatsPage() {
   const [period, setPeriod] = useState<Period>("week");
   const days = PERIODS.find((p) => p.value === period)!.days;
+  const phone = usePhone();
+  const logout = useLogout();
 
   const today = new Date();
   const from = toDateKey(subDays(today, days - 1));
@@ -30,13 +33,19 @@ export function StatsPage() {
   return (
     <div className="page">
       <header className="page-header">
-        <div>
+        <div className={phone ? "grow" : undefined}>
           <p className="eyebrow">
             Son {days} gün · {format(fromDateKey(from), "d MMM", { locale: az })} –{" "}
             {format(today, "d MMM", { locale: az })}
           </p>
           <h1 className="page-title">Statistika</h1>
         </div>
+        {/* On desktop it is in the sidebar. */}
+        {phone ? (
+          <button type="button" className="text-btn" onClick={() => logout.mutate()}>
+            Çıxış
+          </button>
+        ) : null}
         <div className="segmented" role="group" aria-label="Dövr">
           {PERIODS.map((p) => (
             <button

@@ -2,7 +2,9 @@ import { useEffect, useState } from "react";
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router";
 import { useAuth } from "./api/hooks";
 import { Sidebar } from "./components/Sidebar";
+import { TabBar } from "./components/TabBar";
 import { calendarNotice, calendarNoticeText, nextTarget, withoutParams, type CalendarNotice } from "./lib/calendarRedirect";
+import { usePhone } from "./lib/usePhone";
 import { LoginPage, StartingScreen } from "./pages/LoginPage";
 import { LogPage } from "./pages/LogPage";
 import { StatsPage } from "./pages/StatsPage";
@@ -11,6 +13,7 @@ import { TasksPage } from "./pages/TasksPage";
 export function App() {
   const auth = useAuth();
   const slow = useAfter(3000, auth.isPending);
+  const phone = usePhone();
 
   if (auth.isPending || (auth.isError && auth.data === undefined)) {
     return <StartingScreen slow={slow} error={auth.isError} onRetry={() => auth.refetch()} />;
@@ -23,7 +26,7 @@ export function App() {
 
   return (
     <div className="app">
-      <Sidebar />
+      {phone ? null : <Sidebar />}
       <main className="content">
         <CalendarNoticeBar />
         <Routes>
@@ -37,6 +40,7 @@ export function App() {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>
+      {phone ? <TabBar /> : null}
     </div>
   );
 }
