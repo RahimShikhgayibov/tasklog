@@ -17,7 +17,8 @@ namespace Tasklog.Api.Features.Calendar;
 /// Neon's free plan: no clash means no database query at all. Only a clash
 /// opens the database: the clashing blocks are cleared and each is placed
 /// again on its own (the other blocks stay), then the calendar is synced.
-/// An Adi task's block stays put: the user placed it.
+/// A locked block stays put, without a message, and so does an Adi task's
+/// block: the user placed it.
 /// Telegram hears about it only when the moved block starts within two hours
 /// (or should already have started); other moves are silent (see /plan).
 /// </summary>
@@ -107,7 +108,7 @@ public sealed class CalendarConflictWatcher(
         await using var scope = scopes.CreateAsyncScope();
         var loaded = await scope.ServiceProvider.GetRequiredService<AppDbContext>().Tasks.AsNoTracking()
             .Where(t => !t.IsCompleted && t.PlannedStart >= start && t.PlannedStart < end && t.PlannedEnd != null)
-            .Select(t => new TodayBlock(t.Id, t.Title, t.Kind, t.PlannedStart!.Value, t.PlannedEnd!.Value))
+            .Select(t => new TodayBlock(t.Id, t.Title, t.Kind, t.IsPlanLocked, t.PlannedStart!.Value, t.PlannedEnd!.Value))
             .ToListAsync(ct);
         todayBlocks.Set(today, loaded);
         return todayBlocks.Current!.Value.Blocks;
@@ -121,7 +122,7 @@ public sealed class CalendarConflictWatcher(
         var planner = services.GetRequiredService<DayPlanService>();
 
         var ids = clashes.Select(c => c.Block.TaskId).ToList();
-        var tasks = await db.Tasks.Where(t => ids.Contains(t.Id) && !t.IsCompleted && t.Kind != TaskKind.Normal && t.PlannedStart != null).ToListAsync(ct);
+        var tasks = await db.Tasks.Where(t => ids.Contains(t.Id) && !t.IsCompleted && t.Kind != TaskKind.Normal && !t.IsPlanLocked && t.PlannedStart != null).ToListAsync(ct);
         if (tasks.Count == 0)
         {
             todayBlocks.Forget(); // memory was out of date: read again next time
@@ -133,8 +134,7 @@ public sealed class CalendarConflictWatcher(
         // Clear them all first, so one moved block can use the place another one leaves.
         foreach (var task in tasks)
         {
-            task.PlannedStart = null;
-            task.PlannedEnd = null;
+            task.ClearPlan();
         }
         await db.SaveChangesAsync(ct);
 

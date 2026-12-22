@@ -52,12 +52,28 @@ public class TaskItem : IHasTimestamps
     public DateTime? PlannedEnd { get; set; }
 
     /// <summary>
+    /// The user fixed the block at its time: nothing moves or clears it until
+    /// the user unlocks it, moves the task to another day, or finishes it.
+    /// Only true while there is a block. A user field (unlike PlannedStart):
+    /// it is in the history.
+    /// </summary>
+    public bool IsPlanLocked { get; set; }
+
+    /// <summary>
     /// The Google Calendar event that shows this task's block, while there is
     /// one. Written only by the calendar sync; bookkeeping like PlannedStart.
     /// </summary>
     public string? CalendarEventId { get; set; }
 
     public List<SubTask> SubTasks { get; set; } = [];
+
+    /// <summary>Takes the block away; a lock never outlives its block.</summary>
+    public void ClearPlan()
+    {
+        PlannedStart = null;
+        PlannedEnd = null;
+        IsPlanLocked = false;
+    }
 
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }

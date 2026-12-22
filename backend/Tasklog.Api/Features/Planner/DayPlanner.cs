@@ -11,7 +11,8 @@ public sealed record PlanTask(
     DateTime? DueUtc,
     DateTime CreatedUtc,
     DateTime? PlannedStartUtc = null,
-    DateTime? PlannedEndUtc = null);
+    DateTime? PlannedEndUtc = null,
+    bool Locked = false);
 
 public sealed record PlanInput(
     DateOnly Day,
@@ -59,7 +60,8 @@ public sealed record DayPlan(IReadOnlyList<PlannedBlock> Blocks, IReadOnlyList<U
 ///
 /// An Adi task (<see cref="TaskKind.Normal"/>) is never a candidate. One that
 /// has a block today got it from the user: the block stays exactly where it
-/// is, and the others are planned around it.
+/// is, and the others are planned around it. The same goes for a block the
+/// user locked, of any kind, even when it overlaps a meeting.
 ///
 /// Stability: re-planning during the day leaves alone the blocks that have
 /// started and the future ones still valid (no clash, within the limit,
@@ -86,10 +88,10 @@ public static class DayPlanner
         bool HasBlockToday(PlanTask t) =>
             t.PlannedStartUtc is { } s && t.PlannedEndUtc is { } e && s >= dayStart && s < dayEnd && e > s;
 
-        // Fixed, whatever their state: an Adi task's block (the user put it there),
-        // and, when one task is placed, all the others' blocks.
+        // Fixed, whatever their state: a locked block, an Adi task's block (the user
+        // put it there), and, when one task is placed, all the others' blocks.
         bool Pinned(PlanTask t) =>
-            HasBlockToday(t) && (t.Kind == TaskKind.Normal || (input.OnlyTaskId is { } only && t.Id != only));
+            HasBlockToday(t) && (t.Locked || t.Kind == TaskKind.Normal || (input.OnlyTaskId is { } only && t.Id != only));
 
         bool IsCandidate(PlanTask t) =>
             t.Kind != TaskKind.Normal && t.DueUtc is { } due && due < dayEnd && (input.OnlyTaskId is not { } only || t.Id == only);

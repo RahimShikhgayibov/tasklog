@@ -20,6 +20,11 @@ public static class TaskEndpoints
         tasks.MapPost("/{id:guid}/complete", CompleteTask);
         tasks.MapPost("/{id:guid}/reopen", ReopenTask);
 
+        tasks.MapPost("/{id:guid}/lock", (Guid id, TaskOperations ops, HttpContext http, CancellationToken ct) =>
+            SetLock(id, true, ops, http, ct));
+        tasks.MapDelete("/{id:guid}/lock", (Guid id, TaskOperations ops, HttpContext http, CancellationToken ct) =>
+            SetLock(id, false, ops, http, ct));
+
         tasks.MapPost("/{id:guid}/subtasks", AddSubTask);
         tasks.MapPatch("/{id:guid}/subtasks/{subId:guid}", UpdateSubTask);
         tasks.MapDelete("/{id:guid}/subtasks/{subId:guid}", DeleteSubTask);
@@ -195,6 +200,20 @@ public static class TaskEndpoints
 
     private static async Task<IResult> ReopenTask(Guid id, TaskOperations ops, CancellationToken ct) =>
         await ops.ReopenAsync(id, ct) is { } task ? Results.Ok(task.ToDto()) : Results.NotFound();
+
+    private static async Task<IResult> SetLock(Guid id, bool locked, TaskOperations ops, HttpContext http, CancellationToken ct) =>
+        await ops.SetPlanLockAsync(id, locked, TimeZoneResolver.Resolve(http), ct) switch
+        {
+            null => Results.NotFound(),
+            { Task: { } task } => Results.Ok(task.ToDto()),
+            _ => Conflict("Bu işin planda vaxtı yoxdur.")
+        };
+
+    /// <summary>409 with a message the web shows as it is; <paramref name="reason"/> is for code.</summary>
+    private static IResult Conflict(string message, string? reason = null) => Results.Problem(
+        title: message,
+        statusCode: StatusCodes.Status409Conflict,
+        extensions: reason is null ? null : new Dictionary<string, object?> { ["reason"] = reason });
 
     private static async Task<IResult> AddSubTask(Guid id, CreateSubTaskRequest req, AppDbContext db, CancellationToken ct)
     {

@@ -76,7 +76,7 @@ public sealed class CalendarSync(
         bool HasBlockToday(TaskItem t) =>
             !t.IsCompleted && t.PlannedStart >= start && t.PlannedStart < end && t.PlannedEnd > t.PlannedStart;
         void SetTodayBlocks() =>
-            todayBlocks.Set(day, tasks.Where(HasBlockToday).Select(t => new TodayBlock(t.Id, t.Title, t.Kind, t.PlannedStart!.Value, t.PlannedEnd!.Value)));
+            todayBlocks.Set(day, tasks.Where(HasBlockToday).Select(t => new TodayBlock(t.Id, t.Title, t.Kind, t.IsPlanLocked, t.PlannedStart!.Value, t.PlannedEnd!.Value)));
         SetTodayBlocks();
 
         var token = await access.GetAccessTokenAsync(ct);
@@ -172,13 +172,13 @@ public sealed class CalendarSync(
 
     /// <summary>
     /// The user deleted the block's event in Google Calendar: that means "not
-    /// this block". The block goes (no history, like every plan change) and no
-    /// new event is made. The next planning (08:30, /plan) may place the task again.
+    /// this block". The block goes (no history for it, like every plan change) and no
+    /// new event is made. Also a locked block: deleting it is the user's own
+    /// decision, so the lock goes with it. The next planning (08:30, /plan) may place the task again.
     /// </summary>
     private void RemovedByUser(TaskItem task)
     {
-        task.PlannedStart = null;
-        task.PlannedEnd = null;
+        task.ClearPlan();
         task.CalendarEventId = null;
         _removed.Add(task.Id);
     }

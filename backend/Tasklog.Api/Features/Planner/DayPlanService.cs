@@ -22,6 +22,7 @@ public sealed record DayPlanView(
 /// Runs <see cref="DayPlanner"/> on the database: loads the open tasks,
 /// stores each block on its task (PlannedStart/PlannedEnd) and clears the
 /// blocks of tasks that no longer get one, including old days' blocks.
+/// Today's locked blocks are never moved or cleared.
 /// Runs only when asked (08:30 and /plan): there is no periodic re-planning.
 /// A change to one task's kind, estimate or deadline places only that task
 /// (<see cref="PlaceAsync"/>).
@@ -56,12 +57,13 @@ public sealed class DayPlanService(AppDbContext db, IBusySource busy, PlannerOpt
             }
             else
             {
-                task.PlannedStart = null;
-                task.PlannedEnd = null;
+                task.ClearPlan();
             }
         }
 
-        await db.SaveChangesAsync(ct); // bookkeeping only: no history entries, UpdatedAt untouched
+        // Bookkeeping only: no history entries, UpdatedAt untouched. (Except when a
+        // lock ends with its old day's block: that one is a user field.)
+        await db.SaveChangesAsync(ct);
         // After the save; best effort, never throws. Blocks whose event the user deleted in Google are gone now.
         var removed = await calendar.SyncTodayAsync(nowUtc, tz, ct);
 
@@ -107,7 +109,7 @@ public sealed class DayPlanService(AppDbContext db, IBusySource busy, PlannerOpt
     }
 
     private static PlanTask ToPlanTask(TaskItem t) =>
-        new(t.Id, t.Kind, t.EstimateMinutes, t.Priority, t.DueAt, t.CreatedAt, t.PlannedStart, t.PlannedEnd);
+        new(t.Id, t.Kind, t.EstimateMinutes, t.Priority, t.DueAt, t.CreatedAt, t.PlannedStart, t.PlannedEnd, t.IsPlanLocked);
 
     /// <summary>
     /// For /indi: the block running at <paramref name="nowUtc"/>, else the next
