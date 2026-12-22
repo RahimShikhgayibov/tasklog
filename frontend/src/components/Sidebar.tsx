@@ -62,7 +62,7 @@ export function Sidebar() {
           <NavLink key={c.id} to={`/category/${c.id}`} className={navClass}>
             <span className="swatch" style={{ background: c.color }} />
             <span className="nav-label">{c.name}</span>
-            <span className="nav-count">{counts?.byCategory[c.id] ?? 0}</span>
+            {counts ? <span className="nav-count">{counts.byCategory[c.id] ?? 0}</span> : null}
           </NavLink>
         ))}
         <AddCategory nextColor={PALETTE[categories.length % PALETTE.length] ?? "#3451D1"} />

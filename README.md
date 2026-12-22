@@ -93,7 +93,8 @@ Bot yalnız `Telegram__AllowedUserId`-dəki istifadəçiyə cavab verir. Başqal
 - Planın blokları təqvimə hadisə kimi yazılır: `🎯 Hesabat` (göy), `⚡ Banka zəng` (sarı) və ya Adi iş üçün `Paltar yu` (boz, işarəsiz), xatırlatmasız, təsvirdə Tasklog linki. Blok dəyişəndə hadisə də dəyişir, blok silinəndə hadisə də silinir. Tamamlanan işin hadisəsi qalır, adının əvvəlinə `✅` gəlir (yenidən açanda götürülür).
 - **Bloku təqvimdə silsən**, Tasklog bunu "bu blok lazım deyil" kimi başa düşür: işin bu günkü bloku silinir, hadisə yenidən yaradılmır. `/plan` bunu `bloku təqvimdə silinib` kimi göstərir. Növbəti planlama (08:30 və ya yenə `/plan`) işi təzədən yerləşdirə bilər. Hadisəni başqa günə sürüşdürsən, o, blokun vaxtına qaytarılır.
 - Gün ərzində (08:30–21:00) **hər 20 dəqiqədən bir** yeni görüşlərə baxılır. Yeni görüş bir bloka düşübsə, **yalnız həmin blok** başqa yerə keçir, digərləri yerində qalır. Kilidli blok və Adi işin bloku görüşün üstünə düşsə də yerində qalır, bildiriş gəlmir. Blok 2 saat ərzində başlayırdısa (və ya artıq başlamalı idisə), Telegram-a yazılır: `📅 Yeni görüş: 13:00–14:00. 🎯 Hesabat 15:00–16:30-a keçdi.` Toqquşma yoxdursa, database-ə heç bir sorğu getmir (Neon yatmağa davam edir).
-- **/plan** və səhər brifinqi görüşləri də göstərir: `11:00–12:00 📅 Komanda görüşü`. Görüş adları hər dəfə Google-dan oxunur, heç yerdə saxlanmır və loglanmır.
+- **/plan** və səhər brifinqi görüşləri də göstərir: `11:00–12:00 📅 Komanda görüşü`. Görüş adları hər dəfə Google-dan oxunur, serverdə saxlanmır və loglanmır.
+- **Saytda** görüşlər Plan cədvəlində boz blok kimi görünür (baxmaq olur, dəyişmək olmur). Google oxunmasa, sonuncu oxunan görüşlər qırıq xətli çərçivə ilə qalır və üstdə **Yenidən qoş** düyməsi çıxır. Bunun üçün bu günün görüşləri **yalnız sənin brauzerində** (`localStorage`) saxlanır; növbəti gün və ya çıxış edəndə silinir.
 - Google-da xəta olsa, plan yenə qurulur (görüşlərsiz) və `⚠️ Google Calendar oxunmadı, görüşlər nəzərə alınmayıb` sətri görünür. Təqvimə yazmaq alınmasa, növbəti planlama çatışmayanı düzəldir.
 
 Açarlar yoxdursa, app əvvəlki kimi işləyir: Google-a heç bir sorğu getmir.
@@ -176,6 +177,9 @@ Tək istifadəçi və bir şifrə var (`Auth__Password`):
 - Login cəhdləri dəqiqədə 10-la məhdudlaşdırılıb.
 - Şifrə dəyişəndə köhnə cookie-lər rədd olunur.
 
+### Server oyananda
+Pulsuz server yatıbsa, oyanması bir dəqiqəyə qədər çəkir. 1.5 saniyə cavab gəlməsə, sayt **bu gün** sonuncu yüklənmiş "Bu gün" ekranını göstərir (`Server oyanır… son görünüş 10:38`). Baxmaq və işi tamamlamaq olur; tamamlama server oyananda göndərilir (səhifəni o vaxta qədər bağlama və yeniləmə). Qalan düymələr müvəqqəti söndürülür. Bu məlumat brauzerdə (`localStorage`) qalır, çıxış edəndə və ya giriş bitəndə silinir.
+
 ### Vaxt zonaları
 
 - Bazada bütün tarixlər UTC-dir.
@@ -230,6 +234,8 @@ Bütün rəqəmlər `Planner` konfiqurasiya bölməsindən dəyişdirilə bilər
 
 Vebdə: "Bu gün" iki görünüşdədir, **Siyahı** və **Plan** (saat cədvəli; seçim cihazda yadda qalır). Planın yanında (telefonda üstündəki sətirdə) plansız işlər durur. Detal panelində **Növ**, **Təxmini müddət** və **Vaxt** (blokun saatı, kilid və ya "Plana qoy"); siyahıda növ ikonu (hədəf = dərin fokus, ildırım = vacib iş), müddət və planın saatı.
 
+**Sürüşdürmə** (yalnız desktop, siçan və ya touchpad): plansız işin kartını cədvələ, mövcud bloku isə başqa saata sürüşdürmək olur. Buraxılan blok **avtomatik kilidlənir**, addım 5 dəqiqədir. Görüşün və ya başqa blokun üstünə qoymaq olar (görüş üçün xəbərdarlıq görünür). `Esc` ləğv edir. "Bu gün" `Telegram__TimeZone` ilə hesablanır.
+
 Məşğul vaxt Google Calendar-dan gəlir (`IBusySource`). Calendar qoşulmayıbsa, heç nə məşğul sayılmır.
 
 ## API qısaca
@@ -244,6 +250,7 @@ Məşğul vaxt Google Calendar-dan gəlir (`IBusySource`). Calendar qoşulmayıb
 | POST / PUT / DELETE | `/api/tasks`, `/api/tasks/{id}` | yarat / dəyiş / sil |
 | POST | `/api/plan` | bu günü planla |
 | POST | `/api/tasks/{id}/place` | "Plana qoy" (alınmasa 409 və mesaj) |
+| PUT | `/api/tasks/{id}/block` | bloku əl ilə qoy və kilidlə: `{start, end}` UTC, bu gün, 5 dəqiqəlik addım, 5–480 dəq |
 | POST / DELETE | `/api/tasks/{id}/lock` | bloku kilidlə / kilidi aç (blok yoxdursa 409) |
 | GET | `/api/planner/settings` | fokus pəncərəsi və növlərin default müddəti |
 | POST | `/api/tasks/{id}/complete`, `/api/tasks/{id}/reopen` | tamamla / yenidən aç |
