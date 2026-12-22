@@ -1,3 +1,4 @@
+import { passGate } from "./gate";
 import type {
   ActivityAction,
   ActivityPage,
@@ -30,6 +31,8 @@ export class ApiError extends Error {
 }
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  // Only the login itself is asked of a server that may still be waking up.
+  if (!path.startsWith("/auth/")) await passGate();
   const res = await fetch(`/api${path}`, {
     ...init,
     headers: {

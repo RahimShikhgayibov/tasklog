@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { NavLink } from "react-router";
 import { useCategories, useCategoryMutations, useLogout, useTaskCounts } from "../api/hooks";
 import { todayRange } from "../lib/dates";
+import { useOffWhileWaking } from "../lib/waking";
 import {
   CalendarIcon,
   ChartIcon,
@@ -94,12 +95,14 @@ function AddCategory({ nextColor }: { nextColor: string }) {
   const [name, setName] = useState("");
   const [color, setColor] = useState(nextColor);
   const { create } = useCategoryMutations();
+  const off = useOffWhileWaking();
 
   if (!open) {
     return (
       <button
         type="button"
         className="nav-link nav-button"
+        {...off}
         onClick={() => {
           setColor(nextColor);
           setOpen(true);

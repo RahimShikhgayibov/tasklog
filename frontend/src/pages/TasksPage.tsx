@@ -15,11 +15,13 @@ import { Segmented } from "../components/Segmented";
 import { TaskDetail } from "../components/TaskDetail";
 import { TaskRow } from "../components/TaskRow";
 import { UnplannedLine, UnplannedPanel } from "../components/UnplannedTasks";
-import { formatDayHeading, formatLongDate, todayPlanRange, todayRange, toDateKey } from "../lib/dates";
-import { meetingBlocks, meetingsView, readMeetings, saveMeetings } from "../lib/meetings";
+import { formatDayHeading, formatLongDate, formatTime, todayPlanRange, todayRange, toDateKey } from "../lib/dates";
+import { meetingBlocks, meetingsView, readMeetings } from "../lib/meetings";
 import { emptyPlanSummary, groupToday, moveDue, todaySummary, type TodayGroups } from "../lib/today";
 import { hidePlanEmpty, isPlanEmptyHidden, readTodayView, saveTodayView } from "../lib/todayView";
+import { todayQueries } from "../lib/todayCache";
 import { usePhone } from "../lib/usePhone";
+import { useOffWhileWaking, useWaking } from "../lib/waking";
 
 export type TaskView = "today" | "upcoming" | "all" | "completed" | "category";
 
@@ -51,13 +53,18 @@ export function TasksPage({ view }: { view: TaskView }) {
 
   // Recomputed each render; cheap. Day boundaries are local, sent as UTC.
   const now = new Date();
-  const { start, end } = todayRange(now);
+  const { end } = todayRange(now);
+  const todays = todayQueries(now);
+
+  // The server is still waking up: this is the kept data, to look at and to complete.
+  const waking = useWaking();
+  const off = useOffWhileWaking();
 
   const base: TaskQuery = { search: search || undefined, tag };
   const openQuery: TaskQuery = useMemo(() => {
     switch (view) {
       case "today":
-        return { ...base, status: "open", dueBefore: end.toISOString() };
+        return { ...base, ...todays.open };
       case "upcoming":
         return { ...base, status: "open", dueAfter: end.toISOString() };
       case "completed":
@@ -69,7 +76,7 @@ export function TasksPage({ view }: { view: TaskView }) {
     }
   }, [view, categoryId, search, tag, toDateKey(now)]);
 
-  const doneTodayQuery: TaskQuery = { status: "completed", completedAfter: start.toISOString(), search: base.search, tag };
+  const doneTodayQuery: TaskQuery = { ...base, ...todays.done };
 
   const main = useTasks(openQuery);
   const doneToday = useTasks(doneTodayQuery, view === "today");
@@ -148,12 +155,8 @@ export function TasksPage({ view }: { view: TaskView }) {
   const [selfPlanned, setSelfPlanned] = useState<string | null>(null);
   const planEmpty = blocks.length === 0 && selfPlanned !== dayKey && !isPlanEmptyHidden(dayKey);
 
-  // Google's meetings. This device keeps today's last good answer, for when Google cannot be read.
+  // Google's meetings; when it cannot be read, the last ones this device has kept (see keepToday).
   const calendar = useCalendarEvents(dayKey, showPlan);
-  useEffect(() => {
-    if (!calendar.data || calendar.data.error) return;
-    saveMeetings(dayKey, { savedAt: new Date(calendar.dataUpdatedAt).toISOString(), events: calendar.data.events });
-  }, [calendar.data, calendar.dataUpdatedAt, dayKey]);
   const { meetings, lost } = useMemo(() => {
     const view = meetingsView(calendar.data, readMeetings(dayKey));
     return { meetings: meetingBlocks(view.meetings, dayKey), lost: view.lost };
@@ -209,7 +212,11 @@ export function TasksPage({ view }: { view: TaskView }) {
             {heading.title}
           </h1>
           {/* The day as a whole: not shown while a search or a tag leaves only a part of it. */}
-          {today ? (
+          {today && waking ? (
+            <p className="day-summary" role="status">
+              Server oyanır… son görünüş {formatTime(new Date(waking))}
+            </p>
+          ) : today ? (
             <p className="day-summary">{loading || main.error || search || tag ? null : todaySummary(today, now)}</p>
           ) : null}
         </div>
@@ -232,7 +239,7 @@ export function TasksPage({ view }: { view: TaskView }) {
             <span className="muted small" role="status">
               {noPlaceFor > 0 ? `${noPlaceFor} iş üçün yer tapılmadı` : null}
             </span>
-            <button type="button" className="btn btn-outline btn-sm" disabled={plan.isPending} onClick={planToday}>
+            <button type="button" className="btn btn-outline btn-sm" title={off.title} disabled={off.disabled || plan.isPending} onClick={planToday}>
               {plan.isPending ? <span className="spinner" /> : <RepeatIcon size={14} />} Planı yenilə
             </button>
           </div>
@@ -337,7 +344,7 @@ export function TasksPage({ view }: { view: TaskView }) {
       ) : null}
 
       {canAdd && phone ? (
-        <button type="button" className="fab" aria-label="Tapşırıq əlavə et" aria-haspopup="dialog" onClick={() => setAdding(true)}>
+        <button type="button" className="fab" aria-label="Tapşırıq əlavə et" aria-haspopup="dialog" {...off} onClick={() => setAdding(true)}>
           <PlusIcon size={24} />
         </button>
       ) : null}

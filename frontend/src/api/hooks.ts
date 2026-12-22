@@ -49,6 +49,9 @@ const TASK_WRITE = { mutationKey: ["task-write"], scope: { id: "task-write" } };
  */
 const isLastTaskWrite = (qc: QueryClient) => qc.isMutating({ mutationKey: TASK_WRITE.mutationKey }) <= 1;
 
+/** A task write is on its way or waiting. */
+export const hasTaskWrites = (qc: QueryClient) => qc.isMutating({ mutationKey: TASK_WRITE.mutationKey }) > 0;
+
 type Snapshot = Array<[QueryKey, unknown]>;
 
 /**
@@ -86,11 +89,11 @@ export function useLogout() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: api.auth.logout,
-    onSettled: () => {
+    onSettled: async () => {
+      // An /auth/me still on its way (the server was waking up) must not log in again.
+      await qc.cancelQueries({ queryKey: keys.auth });
+      // The app then drops everything it knows of the user: see forgetUser.
       qc.setQueryData(keys.auth, false);
-      // Drop every cached task, log and journal entry (but keep the auth
-      // query itself: the app is subscribed to it).
-      qc.removeQueries({ predicate: (q) => q.queryKey[0] !== keys.auth[0] });
     },
   });
 }

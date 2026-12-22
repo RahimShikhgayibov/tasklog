@@ -5,6 +5,7 @@ import { Sidebar } from "./components/Sidebar";
 import { TabBar } from "./components/TabBar";
 import { calendarNotice, calendarNoticeText, nextTarget, withoutParams, type CalendarNotice } from "./lib/calendarRedirect";
 import { usePhone } from "./lib/usePhone";
+import { useWakingServer, WakingContext } from "./lib/waking";
 import { LoginPage, StartingScreen } from "./pages/LoginPage";
 import { LogPage } from "./pages/LogPage";
 import { StatsPage } from "./pages/StatsPage";
@@ -14,34 +15,38 @@ export function App() {
   const auth = useAuth();
   const slow = useAfter(3000, auth.isPending);
   const phone = usePhone();
+  const waking = useWakingServer(); // the cached "Bu gün" is on screen
 
-  if (auth.isPending || (auth.isError && auth.data === undefined)) {
+  if (auth.data === undefined && !waking) {
     return <StartingScreen slow={slow} error={auth.isError} onRetry={() => auth.refetch()} />;
   }
-  if (!auth.data) return <LoginPage />;
+  if (auth.data === false) return <LoginPage />;
 
   // Logged in on "/?next=/api/calendar/connect" (from Telegram's /calendar link): on to Google.
   const next = nextTarget(window.location.search);
-  if (next) return <LeaveTo url={next} />;
+  if (next && !waking) return <LeaveTo url={next} />;
 
   return (
-    <div className="app">
-      {phone ? null : <Sidebar />}
-      <main className="content">
-        <CalendarNoticeBar />
-        <Routes>
-          <Route path="/" element={<TasksPage view="today" />} />
-          <Route path="/upcoming" element={<TasksPage view="upcoming" />} />
-          <Route path="/all" element={<TasksPage view="all" />} />
-          <Route path="/completed" element={<TasksPage view="completed" />} />
-          <Route path="/category/:id" element={<TasksPage view="category" />} />
-          <Route path="/log" element={<LogPage />} />
-          <Route path="/stats" element={<StatsPage />} />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
-      </main>
-      {phone ? <TabBar /> : null}
-    </div>
+    <WakingContext value={waking}>
+      <div className="app">
+        {waking ? <div className="wake-bar" role="progressbar" aria-label="Server oyanır" /> : null}
+        {phone ? null : <Sidebar />}
+        <main className="content">
+          <CalendarNoticeBar />
+          <Routes>
+            <Route path="/" element={<TasksPage view="today" />} />
+            <Route path="/upcoming" element={<TasksPage view="upcoming" />} />
+            <Route path="/all" element={<TasksPage view="all" />} />
+            <Route path="/completed" element={<TasksPage view="completed" />} />
+            <Route path="/category/:id" element={<TasksPage view="category" />} />
+            <Route path="/log" element={<LogPage />} />
+            <Route path="/stats" element={<StatsPage />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </main>
+        {phone ? <TabBar /> : null}
+      </div>
+    </WakingContext>
   );
 }
 

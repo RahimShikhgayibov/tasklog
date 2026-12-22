@@ -15,6 +15,7 @@ import {
   TrashIcon,
 } from "../components/Icons";
 import { formatDayHeading, formatMinutes, formatTime, fromDateKey, toDateKey } from "../lib/dates";
+import { useOffWhileWaking } from "../lib/waking";
 import { describeAction, describeChange } from "../lib/labels";
 import { format } from "date-fns";
 import { az } from "date-fns/locale";
@@ -267,6 +268,7 @@ function JournalForm({ date, entry }: { date: string; entry: JournalEntry | null
   const [hours, setHours] = useState(entry?.minutesSpent != null ? String(Math.floor(entry.minutesSpent / 60)) : "");
   const [minutes, setMinutes] = useState(entry?.minutesSpent != null ? String(entry.minutesSpent % 60) : "");
   const save = useSaveJournal();
+  const off = useOffWhileWaking();
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -317,7 +319,7 @@ function JournalForm({ date, entry }: { date: string; entry: JournalEntry | null
             dəq
           </label>
           <span className="grow" />
-          <button type="submit" className="btn btn-primary" disabled={save.isPending}>
+          <button type="submit" className="btn btn-primary" title={off.title} disabled={off.disabled || save.isPending}>
             {save.isPending ? "Saxlanılır…" : "Yadda saxla"}
           </button>
         </div>

@@ -4,6 +4,7 @@ import type { CreateTaskInput } from "../api/types";
 import { formatDue } from "../lib/dates";
 import { kindLabel, priorityLabel, recurrenceLabel } from "../lib/labels";
 import { parseQuickAdd } from "../lib/quickAdd";
+import { useOffWhileWaking } from "../lib/waking";
 import { PlusIcon } from "./Icons";
 import { KindIcon } from "./KindIcon";
 
@@ -21,6 +22,7 @@ export function QuickAdd({ defaults, onCreated, inSheet = false, inputRef }: Pro
   const [help, setHelp] = useState(false);
   const { data: categories = [] } = useCategories();
   const { create } = useTaskMutations();
+  const off = useOffWhileWaking();
 
   const parsed = useMemo(() => parseQuickAdd(text, categories), [text, categories]);
   const category = categories.find((c) => c.id === (parsed.categoryId ?? defaults?.categoryId));
@@ -80,8 +82,9 @@ export function QuickAdd({ defaults, onCreated, inSheet = false, inputRef }: Pro
           value={text}
           onChange={(e) => setText(e.target.value)}
           autoComplete="off"
+          {...off}
         />
-        <button type="submit" className="btn btn-dark btn-sm" disabled={!parsed.title || create.isPending}>
+        <button type="submit" className="btn btn-dark btn-sm" title={off.title} disabled={off.disabled || !parsed.title || create.isPending}>
           Əlavə et
         </button>
       </div>

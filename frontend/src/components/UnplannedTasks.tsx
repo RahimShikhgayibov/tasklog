@@ -4,6 +4,7 @@ import type { Category, Task } from "../api/types";
 import { formatDue } from "../lib/dates";
 import { kindLabel, plannedMinutes } from "../lib/labels";
 import { isFromEarlierDay, leftoverTitle, unplannedLine } from "../lib/today";
+import { useOffWhileWaking } from "../lib/waking";
 import { BottomSheet } from "./BottomSheet";
 import { ChevronRightIcon } from "./Icons";
 import { KindIcon } from "./KindIcon";
@@ -92,6 +93,7 @@ function Groups({
 
 function SheetRow({ task, category, onOpen }: { task: Task; category?: Category; onOpen: () => void }) {
   const place = usePlaceTask();
+  const off = useOffWhileWaking();
   return (
     <>
       <div className="row gap-8">
@@ -102,7 +104,8 @@ function SheetRow({ task, category, onOpen }: { task: Task; category?: Category;
           type="button"
           className="btn btn-outline btn-place"
           aria-label={`Plana qoy: ${task.title}`}
-          disabled={place.isPending}
+          title={off.title}
+          disabled={off.disabled || place.isPending}
           onClick={() => place.mutate(task.id)}
         >
           Plana qoy
