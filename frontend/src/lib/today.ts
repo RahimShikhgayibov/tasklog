@@ -40,8 +40,9 @@ export function unplannedLine(leftover: Task[], unplanned: Task[], now = new Dat
   return n === 0 ? all : `${all} · ${n}-${ofThem(n)} ${sinceWhen(leftover, now)}`;
 }
 
-/** The ending of "N of them", by how the number is read: 2-si, 3-ü, 6-sı, 10-u, 40-ı. */
-function ofThem(n: number): string {
+/** The ending of "N of them", by how the number is read: 0-ı, 2-si, 3-ü, 6-sı, 10-u, 40-ı. */
+export function ofThem(n: number): string {
+  if (n === 0) return "ı";
   const ones = ["", "i", "si", "ü", "ü", "i", "sı", "si", "i", "u"][n % 10];
   const tens = ["", "u", "si", "u", "ı", "si", "ı", "i", "i", "ı"][Math.floor(n / 10) % 10];
   return ones || tens || "ü"; // 100-ü

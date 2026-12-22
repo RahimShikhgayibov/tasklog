@@ -8,10 +8,11 @@ import {
   type QueryClient,
   type QueryKey,
 } from "@tanstack/react-query";
+import { todayRange } from "../lib/dates";
 import { buildUpdateInput, updateCachedTask, withCompleted, withPatch, withSubTaskDone } from "../lib/taskCache";
 import { dueInTodaysPlan } from "../lib/today";
 import { api, type TaskQuery } from "./client";
-import type { ActivityAction, CreateTaskInput, PlannerSettings, SaveJournalInput, Task, UpdateTaskInput } from "./types";
+import type { ActivityAction, Area, CreateAreaInput, CreateTaskInput, PlannerSettings, SaveJournalInput, Task, UpdateTaskInput } from "./types";
 
 export const keys = {
   auth: ["auth"] as const,
@@ -20,6 +21,7 @@ export const keys = {
   task: (id: string) => ["tasks", "one", id] as const,
   counts: ["tasks", "counts"] as const,
   categories: ["categories"] as const,
+  areas: ["areas"] as const,
   activity: ["activity"] as const,
   journal: ["journal"] as const,
   stats: ["stats"] as const,
@@ -32,7 +34,8 @@ export const keys = {
 // those are left alone (the category list is always on screen in the sidebar:
 // refreshing it cost one extra request per click).
 const AFTER_TASK_CHANGE: readonly QueryKey[] = [keys.tasks, keys.activity, keys.stats];
-const AFTER_CATEGORY_CHANGE: readonly QueryKey[] = [keys.categories, keys.tasks, keys.activity, keys.stats];
+const AFTER_CATEGORY_CHANGE: readonly QueryKey[] = [keys.categories, keys.areas, keys.tasks, keys.activity, keys.stats];
+const AFTER_AREA_CHANGE: readonly QueryKey[] = [keys.areas, keys.categories, keys.counts];
 
 const refresh = (qc: QueryClient, groups: readonly QueryKey[]) =>
   Promise.all(groups.map((queryKey) => qc.invalidateQueries({ queryKey })));
@@ -106,8 +109,11 @@ export function useLogout() {
 export const useTasks = (q: TaskQuery, enabled = true) =>
   useQuery({ queryKey: keys.taskList(q), queryFn: () => api.tasks.list(q), enabled });
 
-export const useTaskCounts = (todayEnd: string) =>
-  useQuery({ queryKey: [...keys.counts, todayEnd], queryFn: () => api.tasks.counts(todayEnd) });
+export function useTaskCounts(now: Date) {
+  const { start, end } = todayRange(now);
+  const day = { todayStart: start.toISOString(), todayEnd: end.toISOString() };
+  return useQuery({ queryKey: [...keys.counts, day], queryFn: () => api.tasks.counts(day) });
+}
 
 export const useTask = (id: string | null) =>
   useQuery({
@@ -117,6 +123,8 @@ export const useTask = (id: string | null) =>
   });
 
 export const useCategories = () => useQuery({ queryKey: keys.categories, queryFn: api.categories.list });
+
+export const useAreas = () => useQuery({ queryKey: keys.areas, queryFn: api.areas.list });
 
 /** The server's defaults (PlannerOptions.cs), used until the real settings arrive. */
 const DEFAULT_SETTINGS: PlannerSettings = {
@@ -261,6 +269,25 @@ export function useCategoryMutations() {
       onSettled: settle,
     }),
     remove: useMutation({ mutationFn: (id: string) => api.categories.remove(id), onSettled: settle }),
+  };
+}
+
+export function useAreaMutations() {
+  const qc = useQueryClient();
+  const settle = () => refresh(qc, AFTER_AREA_CHANGE);
+  // The list is changed at once: the area's own page looks itself up in it.
+  const change = (to: (areas: Area[]) => Area[]) => qc.setQueryData<Area[]>(keys.areas, (old) => old && to(old));
+  return {
+    create: useMutation({
+      mutationFn: (input: CreateAreaInput) => api.areas.create(input),
+      onSuccess: (area) => void change((areas) => [...areas, area]),
+      onSettled: settle,
+    }),
+    remove: useMutation({
+      mutationFn: (id: string) => api.areas.remove(id),
+      onSuccess: (_, id) => void change((areas) => areas.filter((a) => a.id !== id)),
+      onSettled: settle,
+    }),
   };
 }
 

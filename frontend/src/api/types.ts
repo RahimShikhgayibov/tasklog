@@ -109,12 +109,34 @@ export interface TaskCounts {
   upcoming: number;
   allOpen: number;
   byCategory: Record<string, number>;
+  /** Today's tasks by category; one without any is left out. */
+  todayByCategory?: Record<string, { done: number; total: number }>;
 }
 
 export interface Category {
   id: string;
   name: string;
   color: string;
+}
+
+export type AreaIconName = "heart" | "pulse" | "book" | "target" | "bolt";
+
+/** A category with a page of its own; the name and the color are the category's. */
+export interface Area {
+  id: string;
+  categoryId: string;
+  name: string;
+  color: string;
+  icon: AreaIconName;
+  order: number;
+}
+
+/** Either a category that exists, or a name and a color for a new one. */
+export interface CreateAreaInput {
+  categoryId?: string;
+  name?: string;
+  color?: string;
+  icon: AreaIconName;
 }
 
 export interface FieldChange {
