@@ -178,7 +178,7 @@ Tək istifadəçi və bir şifrə var (`Auth__Password`):
 - Şifrə dəyişəndə köhnə cookie-lər rədd olunur.
 
 ### Server oyananda
-Pulsuz server yatıbsa, oyanması bir dəqiqəyə qədər çəkir. 1.5 saniyə cavab gəlməsə, sayt **bu gün** sonuncu yüklənmiş "Bu gün" ekranını göstərir (`Server oyanır… son görünüş 10:38`). Baxmaq və işi tamamlamaq olur; tamamlama server oyananda göndərilir (səhifəni o vaxta qədər bağlama və yeniləmə). Qalan düymələr müvəqqəti söndürülür. Bu məlumat brauzerdə (`localStorage`) qalır, çıxış edəndə və ya giriş bitəndə silinir.
+Pulsuz server yatıbsa, oyanması bir dəqiqəyə qədər çəkir. 1.5 saniyə cavab gəlməsə, sayt **bu gün** sonuncu yüklənmiş "Bu gün" ekranını göstərir (`Server oyanır… son görünüş 10:38`). Baxmaq və işi tamamlamaq olur; tamamlama server oyananda göndərilir. O vaxta qədər `N dəyişiklik gözləyir` yazılır və səhifəni bağlayanda və ya yeniləyəndə brauzer xəbərdarlıq edir: gözləyən dəyişiklik yalnız yaddaşdadır, səhifə bağlansa itir. Qalan düymələr müvəqqəti söndürülür. Bu məlumat brauzerdə (`localStorage`) qalır, çıxış edəndə və ya giriş bitəndə silinir.
 
 ### Vaxt zonaları
 
@@ -234,7 +234,7 @@ Bütün rəqəmlər `Planner` konfiqurasiya bölməsindən dəyişdirilə bilər
 
 Vebdə: "Bu gün" iki görünüşdədir, **Siyahı** və **Plan** (saat cədvəli; seçim cihazda yadda qalır). Planın yanında (telefonda üstündəki sətirdə) plansız işlər durur. Detal panelində **Növ**, **Təxmini müddət** və **Vaxt** (blokun saatı, kilid və ya "Plana qoy"); siyahıda növ ikonu (hədəf = dərin fokus, ildırım = vacib iş), müddət və planın saatı.
 
-**Sürüşdürmə** (yalnız desktop, siçan və ya touchpad): plansız işin kartını cədvələ, mövcud bloku isə başqa saata sürüşdürmək olur. Buraxılan blok **avtomatik kilidlənir**, addım 5 dəqiqədir. Görüşün və ya başqa blokun üstünə qoymaq olar (görüş üçün xəbərdarlıq görünür). `Esc` ləğv edir. "Bu gün" `Telegram__TimeZone` ilə hesablanır.
+**Sürüşdürmə** (yalnız desktop, siçan və ya touchpad): plansız işin kartını cədvələ, mövcud bloku isə başqa saata sürüşdürmək olur. Bu vaxt cədvəl 07:00–23:00 aralığını göstərir. Buraxılan blok **avtomatik kilidlənir**, addım 5 dəqiqədir (37 dəqiqəlik işin bloku 40 dəqiqə olur). Görüşün və ya başqa blokun üstünə qoymaq olar (görüş üçün xəbərdarlıq görünür). `Esc` ləğv edir. "Bu gün" `Telegram__TimeZone` ilə hesablanır.
 
 Məşğul vaxt Google Calendar-dan gəlir (`IBusySource`). Calendar qoşulmayıbsa, heç nə məşğul sayılmır.
 

@@ -91,6 +91,22 @@ describe("dragging", () => {
     for (let m = 9 * 60; m <= 19 * 60; m += 5) expect(startAt(px(m - 9 * 60), 30, hours)).toBe(m);
   });
 
+  it("the grid shows 7–23 while dragging, more when a block lies outside, and is back to 9–20 afterwards", () => {
+    const usual = [block("a", [10, 0], [11, 0])];
+    expect(gridHours(usual, true)).toEqual({ first: 7, last: 23 });
+    expect(gridHours([block("a", [6, 30], [7, 0]), block("b", [23, 0], [23, 30])], true)).toEqual({ first: 6, last: 24 });
+    expect(gridHours(usual)).toEqual(hours);
+    // A block dropped at 21:00 stays in view.
+    expect(gridHours([block("a", [21, 0], [22, 0])])).toEqual({ first: 9, last: 22 });
+  });
+
+  it("the whole range can be reached while dragging", () => {
+    const wide = gridHours([], true);
+    expect(startAt(0, 60, wide)).toBe(7 * 60);
+    expect(startAt(px(14 * 60), 60, wide)).toBe(21 * 60);
+    expect(startAt(5000, 60, wide)).toBe(22 * 60);
+  });
+
   it("the block stays inside the hours shown", () => {
     expect(startAt(-200, 30, hours)).toBe(9 * 60);
     expect(startAt(5000, 90, hours)).toBe(18 * 60 + 30);

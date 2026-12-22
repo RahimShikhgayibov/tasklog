@@ -1,6 +1,7 @@
 import {
   mutationOptions,
   useInfiniteQuery,
+  useIsMutating,
   useMutation,
   useQuery,
   useQueryClient,
@@ -52,6 +53,9 @@ const isLastTaskWrite = (qc: QueryClient) => qc.isMutating({ mutationKey: TASK_W
 
 /** A task write is on its way or waiting. */
 export const hasTaskWrites = (qc: QueryClient) => qc.isMutating({ mutationKey: TASK_WRITE.mutationKey }) > 0;
+
+/** How many of them. */
+export const useTaskWriteCount = () => useIsMutating({ mutationKey: TASK_WRITE.mutationKey });
 
 type Snapshot = Array<[QueryKey, unknown]>;
 

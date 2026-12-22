@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
+import { flushSync } from "react-dom";
 import type { Task } from "../api/types";
 import { dropLabel, dropTarget, edgeScroll, gridHours, startAt, type DropTarget, type Timed } from "./dayGrid";
 
@@ -6,9 +7,11 @@ import { dropLabel, dropTarget, edgeScroll, gridHours, startAt, type DropTarget,
 const CLICK_PX = 4;
 /** The dragged copy is not wider than this, so the place under it can be seen. */
 const COPY_WIDTH = 260;
+/** A dropped block is in the grid well before this; only then may the grid get shorter again. */
+const SETTLE_MS = 100;
 
 interface Options {
-  /** Everything in the grid: decides which hours it shows. */
+  /** Everything in the grid: with the drag itself, decides which hours it shows. */
   planned: Timed[];
   meetings: Timed[];
   /** How long the task's block will be, in minutes. */
@@ -73,6 +76,8 @@ export function usePlanDrag(options: Options): PlanDrag {
       document.body.append(root);
       document.documentElement.classList.add("dragging");
       layer = { root, label };
+      // The grid shows more hours from now on: measured by the first update already.
+      flushSync(() => setMoving({ id: task.id, target: null }));
       frame = requestAnimationFrame((t) => scroll(t, t));
     };
 
@@ -86,7 +91,7 @@ export function usePlanDrag(options: Options): PlanDrag {
       if (over) {
         const { planned, meetings } = latest.current;
         const top = pointer.y - inside.y - gridRef.current.getBoundingClientRect().top;
-        next = dropTarget(startAt(top, length, gridHours([...planned, ...meetings])), length, meetings);
+        next = dropTarget(startAt(top, length, gridHours([...planned, ...meetings], true)), length, meetings);
       }
       if (next?.start === target?.start && next?.overMeeting === target?.overMeeting && shown) return;
       shown = true;
@@ -108,12 +113,15 @@ export function usePlanDrag(options: Options): PlanDrag {
       frame = requestAnimationFrame((t) => scroll(t, now));
     };
 
-    const putDown = () => {
+    const putDown = (landed: DropTarget | null = null) => {
       cancelAnimationFrame(frame);
       layer?.root.remove();
       layer = null;
       document.documentElement.classList.remove("dragging");
-      setMoving(null);
+      if (!landed) return setMoving(null);
+      const last = { id: task.id, target: landed };
+      setMoving(last);
+      setTimeout(() => setMoving((now) => (now === last ? null : now)), SETTLE_MS);
     };
 
     const onMove = (e: PointerEvent) => {
@@ -128,11 +136,11 @@ export function usePlanDrag(options: Options): PlanDrag {
     const onUp = (e: PointerEvent) => {
       const dragged = layer !== null;
       if (dragged) onMove(e);
-      const landed = target;
-      stop();
+      const landed = dragged ? target : null;
+      stop(landed);
       if (!dragged && !cancelled) return; // a click: opens the details
       ignoreNextClick();
-      if (dragged && landed) latest.current.onDrop(task, landed);
+      if (landed) latest.current.onDrop(task, landed);
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || !layer) return;
@@ -141,12 +149,13 @@ export function usePlanDrag(options: Options): PlanDrag {
       putDown();
     };
     // The browser took the pointer away, or the card is gone after a refresh.
-    const stop = () => {
-      putDown();
+    const giveUp = () => stop(null);
+    const stop = (landed: DropTarget | null) => {
+      putDown(landed);
       source.removeEventListener("pointermove", onMove);
       source.removeEventListener("pointerup", onUp);
-      source.removeEventListener("pointercancel", stop);
-      source.removeEventListener("lostpointercapture", stop);
+      source.removeEventListener("pointercancel", giveUp);
+      source.removeEventListener("lostpointercapture", giveUp);
       window.removeEventListener("keydown", onKey, true);
       stopDrag.current = null;
     };
@@ -154,10 +163,10 @@ export function usePlanDrag(options: Options): PlanDrag {
     source.setPointerCapture(down.pointerId);
     source.addEventListener("pointermove", onMove);
     source.addEventListener("pointerup", onUp);
-    source.addEventListener("pointercancel", stop);
-    source.addEventListener("lostpointercapture", stop);
+    source.addEventListener("pointercancel", giveUp);
+    source.addEventListener("lostpointercapture", giveUp);
     window.addEventListener("keydown", onKey, true);
-    stopDrag.current = stop;
+    stopDrag.current = giveUp;
   }, []);
 
   return { gridRef, movingId: moving?.id ?? null, target: moving?.target ?? null, grab };

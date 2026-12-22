@@ -60,7 +60,7 @@ export function TasksPage({ view }: { view: TaskView }) {
   const todays = todayQueries(now);
 
   // The server is still waking up: this is the kept data, to look at and to complete.
-  const waking = useWaking();
+  const { since: waking, waiting } = useWaking();
   const off = useOffWhileWaking();
 
   const base: TaskQuery = { search: search || undefined, tag };
@@ -234,9 +234,10 @@ export function TasksPage({ view }: { view: TaskView }) {
             {heading.title}
           </h1>
           {/* The day as a whole: not shown while a search or a tag leaves only a part of it. */}
-          {today && waking ? (
+          {today && (waking || waiting > 0) ? (
             <p className="day-summary" role="status">
-              Server oyanır… son görünüş {formatTime(new Date(waking))}
+              {waking ? `Server oyanır… son görünüş ${formatTime(new Date(waking))}` : "Göndərilir…"}
+              {waiting > 0 ? ` · ${waiting} dəyişiklik gözləyir` : null}
             </p>
           ) : today ? (
             <p className="day-summary">{loading || main.error || search || tag ? null : todaySummary(today, now)}</p>

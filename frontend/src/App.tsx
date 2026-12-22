@@ -17,19 +17,19 @@ export function App() {
   const phone = usePhone();
   const waking = useWakingServer(); // the cached "Bu gün" is on screen
 
-  if (auth.data === undefined && !waking) {
+  if (auth.data === undefined && !waking.since) {
     return <StartingScreen slow={slow} error={auth.isError} onRetry={() => auth.refetch()} />;
   }
   if (auth.data === false) return <LoginPage />;
 
   // Logged in on "/?next=/api/calendar/connect" (from Telegram's /calendar link): on to Google.
   const next = nextTarget(window.location.search);
-  if (next && !waking) return <LeaveTo url={next} />;
+  if (next && !waking.since && waking.waiting === 0) return <LeaveTo url={next} />;
 
   return (
     <WakingContext value={waking}>
       <div className="app">
-        {waking ? <div className="wake-bar" role="progressbar" aria-label="Server oyanır" /> : null}
+        {waking.since ? <div className="wake-bar" role="progressbar" aria-label="Server oyanır" /> : null}
         {phone ? null : <Sidebar />}
         <main className="content">
           <CalendarNoticeBar />

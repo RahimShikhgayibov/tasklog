@@ -1,7 +1,7 @@
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { closeGate, dropWaiting, openGate } from "../api/gate";
-import { hasTaskWrites, keys, useAuth } from "../api/hooks";
+import { hasTaskWrites, keys, useAuth, useTaskWriteCount } from "../api/hooks";
 import { toDateKey } from "./dates";
 import { clearMeetings } from "./meetings";
 import { clearTodayCache, keepToday, readTodayCache, showCached } from "./todayCache";
@@ -39,8 +39,25 @@ export function forgetUser(qc: QueryClient) {
   clearMeetings();
 }
 
-/** For the app's root. While waking: when the data on screen was loaded. Otherwise null. */
-export function useWakingServer(): string | null {
+export interface Waking {
+  /** While waking: when the data on screen was loaded. Otherwise null. */
+  since: string | null;
+  /** Changes made while waking that have not all been sent yet. */
+  waiting: number;
+}
+
+/** Changes made while waking count until the last one is through, also after the server is up. Ordinary ones never do. */
+export const stillWaiting = (before: boolean, waking: boolean, writes: number) => writes > 0 && (before || waking);
+
+/** The browser asks before the page is closed or reloaded: what waits is only in memory. Returns how to stop. */
+export function warnBeforeLeaving(page: EventTarget): () => void {
+  const warn = (e: Event) => e.preventDefault();
+  page.addEventListener("beforeunload", warn);
+  return () => page.removeEventListener("beforeunload", warn);
+}
+
+/** For the app's root. */
+export function useWakingServer(): Waking {
   const qc = useQueryClient();
   const auth = useAuth();
   const { data: loggedIn, isError, refetch } = auth;
@@ -68,16 +85,25 @@ export function useWakingServer(): string | null {
     return () => clearTimeout(id);
   }, [waking, isError, refetch]);
 
-  return waking;
+  const writes = useTaskWriteCount();
+  const [waitedBefore, setWaitedBefore] = useState(false);
+  const isWaiting = stillWaiting(waitedBefore, waking !== null, writes);
+  useEffect(() => {
+    setWaitedBefore(isWaiting);
+    if (isWaiting) return warnBeforeLeaving(window);
+  }, [isWaiting]);
+
+  const waiting = isWaiting ? writes : 0;
+  return useMemo(() => ({ since: waking, waiting }), [waking, waiting]);
 }
 
 /** What useWakingServer returned, for the pages. */
-export const WakingContext = createContext<string | null>(null);
+export const WakingContext = createContext<Waking>({ since: null, waiting: 0 });
 
 export const useWaking = () => useContext(WakingContext);
 
 /** For the controls that need the server: switched off while it wakes up, and saying why. */
 export function useOffWhileWaking(): { disabled: boolean; title: string | undefined } {
-  const waking = useWaking() !== null;
+  const waking = useWaking().since !== null;
   return { disabled: waking, title: waking ? "Server oyanır" : undefined };
 }

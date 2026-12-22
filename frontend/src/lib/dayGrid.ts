@@ -22,12 +22,12 @@ export function span(t: Timed): { start: number; end: number } {
   return { start, end: Math.min(start + differenceInMinutes(new Date(t.plannedEnd!), from), DAY_MINUTES) };
 }
 
-/** The hours shown: 9–20, extended to whole hours when a block lies outside. */
-export function gridHours(planned: Timed[]): { first: number; last: number } {
+/** The hours shown: 9–20 (7–23 while something is dragged), extended to whole hours when a block lies outside. */
+export function gridHours(planned: Timed[], dragging = false): { first: number; last: number } {
   const spans = planned.map(span);
   return {
-    first: Math.min(9, ...spans.map((s) => Math.floor(s.start / 60))),
-    last: Math.max(20, ...spans.map((s) => Math.ceil(s.end / 60))),
+    first: Math.min(dragging ? 7 : 9, ...spans.map((s) => Math.floor(s.start / 60))),
+    last: Math.max(dragging ? 23 : 20, ...spans.map((s) => Math.ceil(s.end / 60))),
   };
 }
 

@@ -37,7 +37,7 @@ export function DayGrid({
   children,
 }: Props) {
   const { focusStart, focusEnd } = usePlannerSettings();
-  const { first, last } = gridHours([...planned, ...meetings]);
+  const { first, last } = gridHours([...planned, ...meetings], drag.movingId !== null);
   const [opened, setOpened] = useState<{ meeting: Meeting; anchor: HTMLElement } | null>(null);
   const y = (minutes: number) => px(minutes - first * 60);
   const clock = (hhmm: string) => {
@@ -51,6 +51,13 @@ export function DayGrid({
   useLayoutEffect(() => {
     scroller.current!.scrollTop = openAt.current;
   }, []);
+
+  // Hours added or taken away at the top: what is on screen stays where it is.
+  const firstBefore = useRef(first);
+  useLayoutEffect(() => {
+    scroller.current!.scrollTop += (firstBefore.current - first) * HOUR_PX;
+    firstBefore.current = first;
+  }, [first]);
 
   return (
     <div className="day-grid-box">
