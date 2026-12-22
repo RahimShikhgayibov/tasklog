@@ -106,6 +106,41 @@
       "name": "an estimate outside 5–480 minutes stays in the title",
       "input": "Uzun iş ~600dəq və qısa ~3d",
       "expected": { "title": "Uzun iş ~600dəq və qısa ~3d", "tags": [] }
+    },
+    {
+      "name": "~1s30dəq is an hour and a half",
+      "input": "Hesabat yaz ~1s30dəq",
+      "expected": { "title": "Hesabat yaz", "tags": [], "estimateMinutes": 90 }
+    },
+    {
+      "name": "~1s30deq without the Azerbaijani letter",
+      "input": "Hesabat yaz ~1s30deq sabah",
+      "expected": { "title": "Hesabat yaz", "tags": [], "estimateMinutes": 90, "dueAt": "2026-11-05T23:59:00" }
+    },
+    {
+      "name": "~1saat30dəq with the whole word",
+      "input": "Kod review ~1saat30dəq ~dərin",
+      "expected": { "title": "Kod review", "tags": [], "kind": "Deep", "estimateMinutes": 90 }
+    },
+    {
+      "name": "~2s15d with the short units",
+      "input": "Oxu ~2s15d #kitab",
+      "expected": { "title": "Oxu", "tags": ["kitab"], "estimateMinutes": 135 }
+    },
+    {
+      "name": "~8s5d is over 480 minutes and stays in the title",
+      "input": "Uzun ~8s5d",
+      "expected": { "title": "Uzun ~8s5d", "tags": [] }
+    },
+    {
+      "name": "more than 59 minutes after the hours is not a length",
+      "input": "Uzun ~1s75dəq",
+      "expected": { "title": "Uzun ~1s75dəq", "tags": [] }
+    },
+    {
+      "name": "~1.5s30dəq mixes both forms and stays in the title",
+      "input": "Qarışıq ~1.5s30dəq",
+      "expected": { "title": "Qarışıq ~1.5s30dəq", "tags": [] }
     }
   ]
 }

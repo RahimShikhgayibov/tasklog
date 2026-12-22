@@ -200,6 +200,7 @@ Sürətli əlavə sətrində bu işarələr tanınır:
 | `hər gün` / `iş günləri` / `hər həftə` / `hər ay` | təkrar |
 | `~dərin` / `~derin` | 🎯 dərin fokus işi (yoxsa ⚡ vacib iş) |
 | `~45dəq` / `~45deq` / `~45d` | müddət, dəqiqə |
+| `~1s30dəq` / `~1s30deq` / `~1saat30dəq` / `~2s15d` | müddət, saat və dəqiqə |
 | `~2saat` / `~2s` / `~1.5saat` / `~1,5saat` | müddət, saat (5 dəq – 8 saat; bu aralıqdan kənar yazı başlıqda qalır) |
 
 Eyni parser serverdə də var (Telegram botu üçün): `QuickAddParser.cs`. İkisi də `shared/quick-add-cases.json`-dakı eyni hallarla test olunur. Parser-i dəyişəndə hər ikisini dəyiş və o fayla yeni hal əlavə et.
