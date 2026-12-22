@@ -98,6 +98,7 @@ export function TasksPage({ view }: { view: TaskView }) {
     category: t.categoryId ? categoryById.get(t.categoryId) : undefined,
     selected: t.id === selectedId,
     overdue: isOverdue(t),
+    onToday: view === "today",
     onSelect: () => select(t.id === selectedId ? null : t.id),
     onToggle: () => toggle(t),
   });
@@ -290,9 +291,13 @@ function TaskSection({
   return (
     <div className="stack-8">
       {title ? <h2 className={tone === "danger" ? "section-title danger" : "section-title"}>{title}</h2> : null}
-      {tasks.map((t) => (
-        <TaskRow key={t.id} {...rowProps(t)} />
-      ))}
+      {tasks.length > 0 ? (
+        <div className="task-list">
+          {tasks.map((t) => (
+            <TaskRow key={t.id} {...rowProps(t)} />
+          ))}
+        </div>
+      ) : null}
       {tasks.length === 0 && empty ? <EmptyState /> : null}
     </div>
   );
