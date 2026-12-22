@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { Task } from "../api/types";
 import { usePhone } from "../lib/usePhone";
 import { BottomSheet } from "./BottomSheet";
@@ -16,7 +16,14 @@ export function OverdueBar({ tasks, onMove, onOpen }: Props) {
   const phone = usePhone();
   const [open, setOpen] = useState(false);
 
-  if (tasks.length === 0) return null;
+  // Closed for good once nothing is left: the next overdue task (say, after
+  // midnight) must not bring the sheet up by itself.
+  const empty = tasks.length === 0;
+  useEffect(() => {
+    if (empty) setOpen(false);
+  }, [empty]);
+
+  if (empty) return null;
   const count = `${tasks.length} iş dünəndən qalıb`;
 
   if (!phone) {

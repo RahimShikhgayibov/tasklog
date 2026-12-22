@@ -321,9 +321,9 @@ a { color: var(--accent-ink); }
 .meta-item { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
 .meta-item.recur { color: var(--recur-ink); }
 /* Fixed widths, so icons, dots and hours line up from row to row. */
-.meta-kind { min-width: 60px; }
+.meta-kind { min-width: 66px; }
 .meta-category { min-width: 8px; }
-.meta-time { min-width: 80px; text-align: right; white-space: nowrap; font-family: var(--mono); font-size: 12px; }
+.meta-time { min-width: 96px; text-align: right; white-space: nowrap; font-family: var(--mono); font-size: 12px; }
 .meta-time.overdue { color: var(--high-ink); }
 .pill-late { background: var(--high-bg); color: var(--now); }
 .category-name {
@@ -469,6 +469,9 @@ button.overdue-bar { padding-right: 16px; cursor: pointer; }
   .eyebrow { font-size: 12px; }
   .page-title { font-size: 26px; }
   .search { width: 100%; }
+  /* Statistika: the period on its own line, so "Çıxış" is in the corner. */
+  .page-header .segmented { width: 100%; }
+  .page-header .segmented > * { flex: 1; }
 
   .skeleton-row { height: 60px; }
 
