@@ -54,14 +54,25 @@ export function DayGrid({
 
   // Hours added or taken away at the top: what is on screen stays where it is.
   const firstBefore = useRef(first);
+  const scrolledTo = useRef(0);
   useLayoutEffect(() => {
-    scroller.current!.scrollTop += (firstBefore.current - first) * HOUR_PX;
+    const box = scroller.current!;
+    // A shorter grid may have pulled scrollTop up already: count from where it was.
+    const from = first > firstBefore.current ? scrolledTo.current : box.scrollTop;
+    box.scrollTop = from + (firstBefore.current - first) * HOUR_PX;
     firstBefore.current = first;
   }, [first]);
 
   return (
     <div className="day-grid-box">
-      <div ref={scroller} className="day-grid-scroll" tabIndex={0} role="region" aria-label="Günün planı">
+      <div
+        ref={scroller}
+        className="day-grid-scroll"
+        tabIndex={0}
+        role="region"
+        aria-label="Günün planı"
+        onScroll={(e) => (scrolledTo.current = e.currentTarget.scrollTop)}
+      >
         <div ref={drag.gridRef} className="day-grid" style={{ height: (last - first) * HOUR_PX }}>
           {Array.from({ length: last - first + 1 }, (_, i) => (
             <div key={i} className="hour" style={{ top: i * HOUR_PX }} aria-hidden="true">
