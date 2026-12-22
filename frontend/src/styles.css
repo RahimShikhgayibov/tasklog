@@ -586,10 +586,11 @@ button.overdue-bar { padding-right: 16px; cursor: pointer; }
   .today-header .day-summary { order: 1; flex: 1 1 180px; margin: 0; }
   .today-header .header-actions { flex-wrap: nowrap; }
   .today-header .header-actions:has(.search) { width: 100%; }
+  .today-header .search { flex: 1; width: auto; min-width: 0; }
   .today-header .refresh-plan { order: 2; flex-wrap: wrap; justify-content: flex-end; }
   .refresh-plan .btn { min-height: 44px; }
 
-  .day-grid-scroll { height: max(360px, calc(100dvh - 340px)); padding-right: 8px; }
+  .day-grid-scroll { height: max(360px, calc(100dvh - 365px)); padding-right: 8px; }
 
   /* A finger needs 44px. */
   .detail .switch button, .detail .estimate-chips .chip, .time-card .btn { min-height: 44px; }

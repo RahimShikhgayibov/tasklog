@@ -90,9 +90,9 @@ Bot yalnız `Telegram__AllowedUserId`-dəki istifadəçiyə cavab verir. Başqal
 İstəyə görə. Qoşulanda:
 
 - Planlama təqvimdəki görüşləri **məşğul vaxt** sayır: blok görüşün üstünə düşmür (ətrafında 5 dəq boşluq). Ləğv olunmuş, "boş" (Free) işarələnmiş, bütün günlük və sənin imtina etdiyin görüşlər sayılmır.
-- Planın blokları təqvimə hadisə kimi yazılır: `🎯 Hesabat` (göy) və ya `⚡ Banka zəng` (sarı), xatırlatmasız, təsvirdə Tasklog linki. Blok dəyişəndə hadisə də dəyişir, blok silinəndə hadisə də silinir. Tamamlanan işin hadisəsi qalır, adının əvvəlinə `✅` gəlir.
+- Planın blokları təqvimə hadisə kimi yazılır: `🎯 Hesabat` (göy), `⚡ Banka zəng` (sarı) və ya Adi iş üçün `Paltar yu` (boz, işarəsiz), xatırlatmasız, təsvirdə Tasklog linki. Blok dəyişəndə hadisə də dəyişir, blok silinəndə hadisə də silinir. Tamamlanan işin hadisəsi qalır, adının əvvəlinə `✅` gəlir.
 - **Bloku təqvimdə silsən**, Tasklog bunu "bu blok lazım deyil" kimi başa düşür: işin bu günkü bloku silinir, hadisə yenidən yaradılmır. `/plan` bunu `bloku təqvimdə silinib` kimi göstərir. Növbəti planlama (08:30 və ya yenə `/plan`) işi təzədən yerləşdirə bilər. Hadisəni başqa günə sürüşdürsən, o, blokun vaxtına qaytarılır.
-- Gün ərzində (08:30–21:00) **hər 20 dəqiqədən bir** yeni görüşlərə baxılır. Yeni görüş bir bloka düşübsə, **yalnız həmin blok** başqa yerə keçir, digərləri yerində qalır. Blok 2 saat ərzində başlayırdısa (və ya artıq başlamalı idisə), Telegram-a yazılır: `📅 Yeni görüş: 13:00–14:00. 🎯 Hesabat 15:00–16:30-a keçdi.` Toqquşma yoxdursa, database-ə heç bir sorğu getmir (Neon yatmağa davam edir).
+- Gün ərzində (08:30–21:00) **hər 20 dəqiqədən bir** yeni görüşlərə baxılır. Yeni görüş bir bloka düşübsə, **yalnız həmin blok** başqa yerə keçir, digərləri yerində qalır. Kilidli blok və Adi işin bloku görüşün üstünə düşsə də yerində qalır, bildiriş gəlmir. Blok 2 saat ərzində başlayırdısa (və ya artıq başlamalı idisə), Telegram-a yazılır: `📅 Yeni görüş: 13:00–14:00. 🎯 Hesabat 15:00–16:30-a keçdi.` Toqquşma yoxdursa, database-ə heç bir sorğu getmir (Neon yatmağa davam edir).
 - **/plan** və səhər brifinqi görüşləri də göstərir: `11:00–12:00 📅 Komanda görüşü`. Görüş adları hər dəfə Google-dan oxunur, heç yerdə saxlanmır və loglanmır.
 - Google-da xəta olsa, plan yenə qurulur (görüşlərsiz) və `⚠️ Google Calendar oxunmadı, görüşlər nəzərə alınmayıb` sətri görünür. Təqvimə yazmaq alınmasa, növbəti planlama çatışmayanı düzəldir.
 
@@ -207,9 +207,9 @@ Eyni parser serverdə də var (Telegram botu üçün): `QuickAddParser.cs`. İki
 
 ### Avtomatik plan
 
-Hər tapşırığın **növü** var: **⚡ Vacib iş** (qısa məcburi iş: zəng, bank, forma; default) və ya **🎯 Dərin fokus** (uzun, sakit blok istəyən iş). İstəyə görə **müddət** (5–480 dəq): yazılmayıbsa 🎯 üçün 90, ⚡ üçün 30 dəqiqə sayılır.
+Hər tapşırığın **növü** var: **⚡ Vacib iş** (qısa məcburi iş: zəng, bank, forma; default) və ya **🎯 Dərin fokus** (uzun, sakit blok istəyən iş), ya da **Adi** (qalan hər şey; ikonsuz). İstəyə görə **müddət** (5–480 dəq): yazılmayıbsa 🎯 üçün 90, ⚡ və Adi üçün 30 dəqiqə sayılır. **Adi işi avtoplan özü qoymur**: onu plana yalnız sən qoyursan ("Plana qoy").
 
-Plan Telegram botu ilə işləyir: hər gün **08:30**-da səhər brifinqindən əvvəl və **/plan** yazanda. Arxa fonda dövri yenidən planlama yoxdur (yalnız Google Calendar qoşulubsa, yeni görüşə düşən blok köçürülür: bax [Google Calendar](#google-calendar)). Qaydalar:
+Plan hər gün **08:30**-da səhər brifinqindən əvvəl (bot qoşulubsa), **/plan** yazanda və saytda **Günü planla** / **Planı yenilə** basanda qurulur (sayt üçün bot lazım deyil). Arxa fonda dövri yenidən planlama yoxdur (yalnız Google Calendar qoşulubsa, yeni görüşə düşən blok köçürülür: bax [Google Calendar](#google-calendar)). Qaydalar:
 
 - Yalnız son tarixi bu günün sonuna qədər olan açıq işlər planlanır (gecikənlər də). Tarixsiz işlər planlanmır.
 - Sıra: gecikənlər → prioritet (yüksəkdən) → daha erkən son tarix → daha köhnə iş.
@@ -219,13 +219,15 @@ Plan Telegram botu ilə işləyir: hər gün **08:30**-da səhər brifinqindən 
 - Blok keçmişdə başlamır: ən tez indi, 15 dəqiqəyə yuxarı yuvarlaqlaşdırılmış (13:07 → 13:15).
 - Son tarixin saatı varsa (23:59 deyil), blok ondan əvvəl bitməlidir; yer yoxdursa iş "son tarixdən əvvəl vaxt yoxdur" səbəbi ilə vaxtsız qalır.
 - **Sabitlik:** yenidən planlayanda başlamış bloklara və hələ keçərli olan gələcək bloklara toxunulmur; yalnız yeni, bloku olmayan və ya bloku toqquşan işlər yerləşdirilir.
+- **Plana qoy** (saytda): bir işi bu gün ən yaxın boş vaxta qoyur. Gündəlik limitə baxmır, görüşlər, digər bloklar və son tarix isə nəzərə alınır. Tarixsiz və ya gecikən işin son tarixi bu günə keçir (saatı qalır).
+- **Kilid** (saytda "Kilidlə"): kilidli bloku nə planlama, nə də yeni görüş tərpədir. Növ dəyişəndə blok qalır, müddət dəyişəndə yalnız sonu dəyişir. İş başqa günə keçəndə və ya tamamlananda blok silinir, kilid açılır. Kilid tarixçəyə yazılır.
 - Tamamlamaq və silmək yalnız həmin işin planını silir. Köhnə günlərin planı növbəti planlamada təmizlənir.
 - İşin **növü, müddəti və ya son tarixi** həqiqətən dəyişəndə (saytda, botun 🎯/⚡ düyməsi, **⏭️ Sabah**, axşamkı **Qalanları sabaha keçir**) onun bloku silinir. Bu gün üçün plan artıq varsa, yalnız həmin iş dərhal yeni blok alır: digər bloklar yerində qalır və limitə sayılır, bloku olmayan işlər növbəti planlamanı (08:30 və ya /plan) gözləyir. Plan yoxdursa, heç nə planlanmır. Eyni dəyər göndəriləndə heç nə dəyişmir.
 - Plan sahələri tarixçəyə yazılmır və tapşırığın "dəyişdirilmə" vaxtını dəyişmir.
 
 Bütün rəqəmlər `Planner` konfiqurasiya bölməsindən dəyişdirilə bilər (default-lar kodda: `PlannerOptions.cs`), məs. Render-də `Planner__MaxDeepPerDay=3` və ya `Planner__QuickWindows=15:00-18:00, 09:00-10:00`. Heç nə yazmaq lazım deyil.
 
-Vebdə: detal panelində **Növ**, **Müddət (dəq)** və bu günün planı ("Plan: 10:00–11:30"); siyahıda növ ikonu (hədəf = dərin fokus, ildırım = vacib iş), müddət və "Bu gün"də planın saatı.
+Vebdə: "Bu gün" iki görünüşdədir, **Siyahı** və **Plan** (saat cədvəli; seçim cihazda yadda qalır). Planın yanında (telefonda üstündəki sətirdə) plansız işlər durur. Detal panelində **Növ**, **Təxmini müddət** və **Vaxt** (blokun saatı, kilid və ya "Plana qoy"); siyahıda növ ikonu (hədəf = dərin fokus, ildırım = vacib iş), müddət və planın saatı.
 
 Məşğul vaxt Google Calendar-dan gəlir (`IBusySource`). Calendar qoşulmayıbsa, heç nə məşğul sayılmır.
 
@@ -239,6 +241,10 @@ Məşğul vaxt Google Calendar-dan gəlir (`IBusySource`). Calendar qoşulmayıb
 | GET | `/api/tasks?status=&categoryId=&tag=&priority=&search=&dueBefore=&dueAfter=&completedAfter=` | siyahı |
 | GET | `/api/tasks/counts?todayEnd=` | menyu sayğacları |
 | POST / PUT / DELETE | `/api/tasks`, `/api/tasks/{id}` | yarat / dəyiş / sil |
+| POST | `/api/plan` | bu günü planla |
+| POST | `/api/tasks/{id}/place` | "Plana qoy" (alınmasa 409 və mesaj) |
+| POST / DELETE | `/api/tasks/{id}/lock` | bloku kilidlə / kilidi aç (blok yoxdursa 409) |
+| GET | `/api/planner/settings` | fokus pəncərəsi və növlərin default müddəti |
 | POST | `/api/tasks/{id}/complete`, `/api/tasks/{id}/reopen` | tamamla / yenidən aç |
 | POST / PATCH / DELETE | `/api/tasks/{id}/subtasks[/{subId}]` | alt tapşırıqlar |
 | GET / POST / PUT / DELETE | `/api/categories[/{id}]` | kateqoriyalar |
