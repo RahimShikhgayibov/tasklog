@@ -117,6 +117,9 @@ export const api = {
     /** "Plana qoy": today's nearest free time for this one task. 409 with a message when it cannot be. */
     place: (id: string) => request<Task>(`/tasks/${id}/place`, { method: "POST" }),
     setLock: (id: string, locked: boolean) => request<Task>(`/tasks/${id}/lock`, { method: locked ? "POST" : "DELETE" }),
+    /** The block put at a place by hand (UTC times); the server locks it. */
+    setBlock: (id: string, block: { start: string; end: string }) =>
+      request<Task>(`/tasks/${id}/block`, { method: "PUT", body: json(block) }),
     addSubTask: (id: string, title: string) =>
       request<Task>(`/tasks/${id}/subtasks`, { method: "POST", body: json({ title }) }),
     updateSubTask: (id: string, subId: string, patch: { title?: string; isDone?: boolean; order?: number }) =>

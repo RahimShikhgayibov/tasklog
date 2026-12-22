@@ -118,6 +118,15 @@ export function moveDue(dueIso: string, daysFromToday: 0 | 1, now = new Date()):
 }
 
 /**
+ * The deadline of a task put into today's plan, as the server sets it: one from
+ * an earlier day moves to today, none becomes today without a time.
+ */
+export function dueInTodaysPlan(dueIso: string | null, now = new Date()): string {
+  if (!dueIso) return set(startOfDay(now), { hours: 23, minutes: 59 }).toISOString();
+  return new Date(dueIso) < startOfDay(now) ? moveDue(dueIso, 0, now) : dueIso;
+}
+
+/**
  * The time at the end of a task row.
  * On "Bu gün": the plan block, else the hour of the deadline, else nothing
  * (the day itself is not written). On other screens: the deadline with its day.

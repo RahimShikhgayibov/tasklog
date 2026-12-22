@@ -1,9 +1,10 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import { usePlannerSettings } from "../api/hooks";
 import type { Category, Meeting, Task } from "../api/types";
 import { formatTime, formatTimeRange } from "../lib/dates";
 import { blockLook, gridHours, HOUR_PX, layoutBlocks, minuteOfDay, px, type PlacedBlock } from "../lib/dayGrid";
 import type { MeetingBlock as MeetingSlot } from "../lib/meetings";
+import type { PlanDrag } from "../lib/usePlanDrag";
 import { CalendarIcon, CheckIcon, LockIcon } from "./Icons";
 import { MeetingInfo } from "./MeetingInfo";
 
@@ -16,12 +17,25 @@ interface Props {
   categoryById: Map<string, Category>;
   selectedId: string | null;
   onSelect: (id: string) => void;
+  drag: PlanDrag;
+  /** Blocks can be dragged (desktop, and the server is up). */
+  canDrag: boolean;
   /** Shown in the middle, over the grid. */
   children?: ReactNode;
 }
 
 /** Today as hours from top to bottom, with a card for each plan block. */
-export function DayGrid({ planned, meetings, meetingsOld, categoryById, selectedId, onSelect, children }: Props) {
+export function DayGrid({
+  planned,
+  meetings,
+  meetingsOld,
+  categoryById,
+  selectedId,
+  onSelect,
+  drag,
+  canDrag,
+  children,
+}: Props) {
   const { focusStart, focusEnd } = usePlannerSettings();
   const { first, last } = gridHours([...planned, ...meetings]);
   const [opened, setOpened] = useState<{ meeting: Meeting; anchor: HTMLElement } | null>(null);
@@ -41,7 +55,7 @@ export function DayGrid({ planned, meetings, meetingsOld, categoryById, selected
   return (
     <div className="day-grid-box">
       <div ref={scroller} className="day-grid-scroll" tabIndex={0} role="region" aria-label="Günün planı">
-        <div className="day-grid" style={{ height: (last - first) * HOUR_PX }}>
+        <div ref={drag.gridRef} className="day-grid" style={{ height: (last - first) * HOUR_PX }}>
           {Array.from({ length: last - first + 1 }, (_, i) => (
             <div key={i} className="hour" style={{ top: i * HOUR_PX }} aria-hidden="true">
               <span>{String(first + i).padStart(2, "0")}:00</span>
@@ -67,10 +81,18 @@ export function DayGrid({ planned, meetings, meetingsOld, categoryById, selected
                   place={place}
                   category={item.categoryId ? categoryById.get(item.categoryId) : undefined}
                   selected={item.id === selectedId}
+                  moving={item.id === drag.movingId}
                   onSelect={() => onSelect(item.id)}
+                  onGrab={canDrag && !item.isCompleted ? (e) => drag.grab(e, item) : undefined}
                 />
               ),
             )}
+            {drag.target ? (
+              <div
+                className={drag.target.overMeeting ? "drop-target warn" : "drop-target"}
+                style={{ top: y(drag.target.start), height: px(drag.target.end - drag.target.start) }}
+              />
+            ) : null}
           </div>
         </div>
       </div>
@@ -153,16 +175,21 @@ function PlanBlock({
   place,
   category,
   selected,
+  moving,
   onSelect,
+  onGrab,
 }: {
   task: Task;
   place: Place;
   category?: Category;
   selected: boolean;
+  /** Being dragged: what stays behind is dimmed. */
+  moving: boolean;
   onSelect: () => void;
+  onGrab?: (e: PointerEvent<HTMLElement>) => void;
 }) {
   const done = task.isCompleted;
-  const classes = ["plan-block", done ? "done" : blockLook(task, category), place.height < 40 ? "short" : "", selected ? "selected" : ""];
+  const classes = ["plan-block", done ? "done" : blockLook(task, category), place.height < 40 ? "short" : "", selected ? "selected" : "", moving ? "moving" : ""];
 
   return (
     <button
@@ -170,6 +197,7 @@ function PlanBlock({
       className={classes.filter(Boolean).join(" ")}
       style={placeStyle(place)}
       aria-pressed={selected}
+      onPointerDown={onGrab}
       onClick={onSelect}
     >
       <span className="plan-block-title" style={titleLines(place.height)}>

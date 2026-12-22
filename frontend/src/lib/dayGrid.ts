@@ -81,3 +81,56 @@ export function blockLook(t: Task, category?: Category): BlockLook {
   if (t.kind === "Quick") return "quick";
   return category?.name.toLocaleLowerCase("az") === "şəxsi" ? "personal" : "plain";
 }
+
+// ---------- dragging ----------
+
+/** A block starts and ends on a five-minute step (the server refuses anything else). */
+const STEP = 5;
+const MAX_BLOCK_MINUTES = 480;
+
+/** How long the dropped block will be: `minutes`, up to a whole step. */
+export const blockLength = (minutes: number) => Math.min(Math.max(Math.ceil(minutes / STEP) * STEP, STEP), MAX_BLOCK_MINUTES);
+
+/** The minute of the day for a block whose top edge is `top` px below the grid's, on a step and inside the hours shown. */
+export function startAt(top: number, length: number, { first, last }: { first: number; last: number }): number {
+  const minute = Math.round((first * 60 + (top * 60) / HOUR_PX) / STEP) * STEP;
+  return Math.max(Math.min(minute, last * 60 - length), first * 60);
+}
+
+export interface DropTarget {
+  /** Minutes from midnight. */
+  start: number;
+  end: number;
+  overMeeting: boolean;
+}
+
+export function dropTarget(start: number, length: number, meetings: Timed[]): DropTarget {
+  const end = start + length;
+  const overMeeting = meetings.map(span).some((m) => m.start < end && start < m.end);
+  return { start, end, overMeeting };
+}
+
+const clock = (minute: number) =>
+  `${String(Math.floor(minute / 60) % 24).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`;
+
+/** "10:05–11:35", with a warning over a meeting. */
+export const dropLabel = ({ start, end, overMeeting }: DropTarget) =>
+  `${clock(start)}–${clock(end)}${overMeeting ? " · Görüşlə üst-üstə düşür" : ""}`;
+
+/** The target as the server wants it: UTC times on `day` (local). */
+export function dropTimes({ start, end }: DropTarget, day: Date): { start: string; end: string } {
+  const at = (minute: number) => new Date(day.getFullYear(), day.getMonth(), day.getDate(), 0, minute).toISOString();
+  return { start: at(start), end: at(end) };
+}
+
+const EDGE_PX = 48;
+const MAX_SCROLL = 700;
+
+/** How fast the grid scrolls by itself (px a second, negative = up) with the pointer at `y`, near the edge of `top`–`bottom`. */
+export function edgeScroll(y: number, top: number, bottom: number): number {
+  const up = top + EDGE_PX - y;
+  const down = y - (bottom - EDGE_PX);
+  if (up <= 0 && down <= 0) return 0;
+  const speed = (Math.min(Math.max(up, down), EDGE_PX) / EDGE_PX) * MAX_SCROLL;
+  return up > down ? -speed : speed;
+}

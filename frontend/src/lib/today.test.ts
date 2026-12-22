@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Task } from "../api/types";
 import {
+  dueInTodaysPlan,
   emptyPlanSummary,
   groupToday,
   isFromEarlierDay,
@@ -238,4 +239,11 @@ describe("beside the plan", () => {
     expect(leftoverTitle([yesterday("a")], now)).toBe("Dünəndən qalanlar");
     expect(leftoverTitle([task("c", { dueAt: at(18, 9) })], now)).toBe("Əvvəlki günlərdən qalanlar");
   });
+});
+
+it("dueInTodaysPlan: earlier days move to today, no deadline becomes today, today's stays", () => {
+  expect(dueInTodaysPlan(at(20, 18, 30), now)).toBe(at(22, 18, 30));
+  expect(dueInTodaysPlan(at(21, 23, 59), now)).toBe(at(22, 23, 59));
+  expect(dueInTodaysPlan(null, now)).toBe(at(22, 23, 59));
+  expect(dueInTodaysPlan(at(22, 9), now)).toBe(at(22, 9));
 });

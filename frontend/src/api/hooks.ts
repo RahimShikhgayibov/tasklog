@@ -8,6 +8,7 @@ import {
   type QueryKey,
 } from "@tanstack/react-query";
 import { buildUpdateInput, updateCachedTask, withCompleted, withPatch, withSubTaskDone } from "../lib/taskCache";
+import { dueInTodaysPlan } from "../lib/today";
 import { api, type TaskQuery } from "./client";
 import type { ActivityAction, CreateTaskInput, PlannerSettings, SaveJournalInput, Task, UpdateTaskInput } from "./types";
 
@@ -191,6 +192,17 @@ export function taskWriteOptions(qc: QueryClient) {
         showNow(qc, id, (t) => ({ ...t, dueAt, plannedStart, plannedEnd })),
       onSettled: settle,
     }),
+    setBlock: mutationOptions({
+      ...TASK_WRITE,
+      mutationFn: ({ id, start, end }: { id: string; start: string; end: string }) => api.tasks.setBlock(id, { start, end }),
+      onMutate: ({ id, start, end }) =>
+        showNow(qc, id, (t) => ({ ...t, plannedStart: start, plannedEnd: end, isPlanLocked: true, dueAt: dueInTodaysPlan(t.dueAt) })),
+      // The deadline as the server set it, for a PUT waiting in the queue. Not
+      // the times: the block may have been dragged on in the meantime.
+      onSuccess: async ({ id, dueAt }) => void (await showNow(qc, id, (t) => ({ ...t, dueAt }))),
+      onError: undo,
+      onSettled: settle,
+    }),
     planToday: mutationOptions({ ...TASK_WRITE, mutationFn: () => api.planner.planToday(), onSettled: settle }),
     addSubTask: mutationOptions({
       ...TASK_WRITE,
@@ -224,6 +236,7 @@ export function useTaskMutations() {
     reopen: useMutation(o.reopen),
     setLock: useMutation(o.setLock),
     place: useMutation(o.place),
+    setBlock: useMutation(o.setBlock),
     addSubTask: useMutation(o.addSubTask),
     updateSubTask: useMutation(o.updateSubTask),
     removeSubTask: useMutation(o.removeSubTask),

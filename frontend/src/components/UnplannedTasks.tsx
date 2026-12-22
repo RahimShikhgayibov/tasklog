@@ -4,9 +4,10 @@ import type { Category, Task } from "../api/types";
 import { formatDue } from "../lib/dates";
 import { kindLabel, plannedMinutes } from "../lib/labels";
 import { isFromEarlierDay, leftoverTitle, unplannedLine } from "../lib/today";
+import type { PlanDrag } from "../lib/usePlanDrag";
 import { useOffWhileWaking } from "../lib/waking";
 import { BottomSheet } from "./BottomSheet";
-import { ChevronRightIcon } from "./Icons";
+import { ChevronRightIcon, GripIcon } from "./Icons";
 import { KindIcon } from "./KindIcon";
 
 interface Props {
@@ -18,17 +19,28 @@ interface Props {
   onOpen: (task: Task) => void;
 }
 
-/** Desktop: beside the day grid. */
-export function UnplannedPanel({ leftover, unplanned, categoryById, onOpen }: Props) {
+/** Desktop: beside the day grid; a card can be dragged into it. */
+export function UnplannedPanel({ leftover, unplanned, categoryById, onOpen, drag }: Props & { drag: PlanDrag }) {
+  const off = useOffWhileWaking();
   return (
     <aside className="unplanned-panel" aria-label="Plansız işlər">
       <Groups leftover={leftover} unplanned={unplanned}>
         {(t) => (
-          <button type="button" className="unplanned-card" onClick={() => onOpen(t)}>
+          <button
+            type="button"
+            className={t.id === drag.movingId ? "unplanned-card moving" : "unplanned-card"}
+            title={off.title}
+            onPointerDown={off.disabled ? undefined : (e) => drag.grab(e, t)}
+            onClick={() => onOpen(t)}
+          >
+            <GripIcon size={16} />
             <TaskText task={t} category={t.categoryId ? categoryById.get(t.categoryId) : undefined} />
           </button>
         )}
       </Groups>
+      <p className="drag-hint" title={off.title}>
+        Kartı tutub plana sürüşdür
+      </p>
     </aside>
   );
 }

@@ -1,5 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { blockLook, gridHours, layoutBlocks } from "./dayGrid";
+import {
+  blockLength,
+  blockLook,
+  dropLabel,
+  dropTarget,
+  dropTimes,
+  edgeScroll,
+  gridHours,
+  layoutBlocks,
+  px,
+  startAt,
+} from "./dayGrid";
 import { at, testTask } from "./testTask";
 
 const block = (id: string, from: [number, number], to: [number, number]) =>
@@ -68,4 +79,49 @@ it("blockLook: by kind, and an Adi task by the category Şəxsi", () => {
   expect(blockLook(testTask("a", { kind: "Normal" }), personal)).toBe("personal");
   expect(blockLook(testTask("a", { kind: "Normal" }), { ...personal, name: "İş" })).toBe("plain");
   expect(blockLook(testTask("a", { kind: "Normal" }))).toBe("plain");
+});
+
+describe("dragging", () => {
+  const hours = { first: 9, last: 20 };
+
+  it("the top edge becomes a time on a five-minute step, and back", () => {
+    expect(startAt(0, 30, hours)).toBe(9 * 60);
+    expect(startAt(86, 30, hours)).toBe(10 * 60 + 5); // 64.5 minutes below 09:00
+    expect(startAt(83, 30, hours)).toBe(10 * 60); // 62.25
+    for (let m = 9 * 60; m <= 19 * 60; m += 5) expect(startAt(px(m - 9 * 60), 30, hours)).toBe(m);
+  });
+
+  it("the block stays inside the hours shown", () => {
+    expect(startAt(-200, 30, hours)).toBe(9 * 60);
+    expect(startAt(5000, 90, hours)).toBe(18 * 60 + 30);
+  });
+
+  it("the length goes up to a whole step, within what the server takes", () => {
+    expect([1, 5, 37, 90, 480, 900].map(blockLength)).toEqual([5, 5, 40, 90, 480, 480]);
+  });
+
+  it("only a real overlap with a meeting counts, not touching it", () => {
+    const meetings = [block("m", [11, 0], [12, 0])];
+    const over = (h: number, m: number) => dropTarget(h * 60 + m, 60, meetings).overMeeting;
+    expect([over(10, 0), over(10, 5), over(11, 30), over(11, 55), over(12, 0)]).toEqual([false, true, true, true, false]);
+    expect(dropTarget(600, 180, meetings).overMeeting).toBe(true); // around it
+    expect(dropTarget(660, 60, []).overMeeting).toBe(false);
+  });
+
+  it("the label has the times, and the warning over a meeting", () => {
+    expect(dropLabel({ start: 605, end: 695, overMeeting: false })).toBe("10:05–11:35");
+    expect(dropLabel({ start: 605, end: 695, overMeeting: true })).toBe("10:05–11:35 · Görüşlə üst-üstə düşür");
+    expect(dropLabel({ start: 1410, end: 1440, overMeeting: false })).toBe("23:30–00:00");
+  });
+
+  it("the server gets the times of the local day", () => {
+    expect(dropTimes({ start: 605, end: 695, overMeeting: false }, new Date(at(15)))).toEqual({ start: at(10, 5), end: at(11, 35) });
+  });
+
+  it("the grid scrolls faster the nearer the pointer is to its edge", () => {
+    expect(edgeScroll(300, 100, 600)).toBe(0);
+    expect(edgeScroll(130, 100, 600)).toBeLessThan(0);
+    expect(edgeScroll(105, 100, 600)).toBeLessThan(edgeScroll(130, 100, 600));
+    expect(edgeScroll(590, 100, 600)).toBeGreaterThan(0);
+  });
 });

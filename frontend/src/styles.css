@@ -461,9 +461,25 @@ button.overdue-bar { padding-right: 16px; cursor: pointer; }
 .unplanned-title.late, .unplanned-meta .late { color: var(--now); }
 .unplanned-card {
   width: 100%; min-height: 56px; padding: 10px 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface);
-  text-align: left; cursor: pointer;
+  display: flex; align-items: center; gap: 10px; text-align: left; cursor: grab;
 }
 .unplanned-card:hover { border-color: var(--accent); }
+.unplanned-card > svg { flex: none; margin-left: -4px; color: var(--muted); }
+.drag-hint { padding: 12px 14px; border: 1px dashed var(--line); border-radius: var(--radius); font-size: 13px; text-align: center; color: var(--muted); }
+
+/* ---------- dragging into the day plan ---------- */
+.dragging, .dragging * { cursor: grabbing !important; user-select: none; -webkit-user-select: none; }
+.moving { opacity: 0.4; }
+.drop-target { position: absolute; left: 0; right: 0; border: 2px dashed var(--accent); border-radius: 8px; background: var(--accent-soft); opacity: 0.9; }
+.drop-target.warn { border-color: var(--quick-ink); background: var(--quick-bg); }
+.drag-layer { position: fixed; z-index: 30; top: 0; left: 0; pointer-events: none; }
+.drag-layer .drag-copy { position: static; box-sizing: border-box; box-shadow: 0 12px 28px rgba(0, 0, 0, 0.22); transform: rotate(-1.5deg); pointer-events: none; }
+.drag-label {
+  position: absolute; bottom: calc(100% + 10px); left: 0; padding: 4px 8px; border-radius: 6px; white-space: nowrap;
+  font-family: var(--mono); font-size: 12px; background: var(--ink); color: var(--surface);
+}
+.drag-label.warn { background: var(--quick-bg); color: var(--quick-ink); border: 1px solid var(--quick-ink); }
+.drag-label:empty { display: none; }
 .unplanned-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .unplanned-name { font-weight: 500; overflow-wrap: anywhere; }
 .unplanned-meta { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--muted); }

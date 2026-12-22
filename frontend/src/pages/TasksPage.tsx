@@ -16,11 +16,14 @@ import { TaskDetail } from "../components/TaskDetail";
 import { TaskRow } from "../components/TaskRow";
 import { UnplannedLine, UnplannedPanel } from "../components/UnplannedTasks";
 import { formatDayHeading, formatLongDate, formatTime, todayPlanRange, todayRange, toDateKey } from "../lib/dates";
+import { blockLength, dropTimes, span } from "../lib/dayGrid";
+import { plannedMinutes } from "../lib/labels";
 import { meetingBlocks, meetingsView, readMeetings } from "../lib/meetings";
 import { emptyPlanSummary, groupToday, moveDue, todaySummary, type TodayGroups } from "../lib/today";
 import { hidePlanEmpty, isPlanEmptyHidden, readTodayView, saveTodayView } from "../lib/todayView";
 import { todayQueries } from "../lib/todayCache";
 import { usePhone } from "../lib/usePhone";
+import { usePlanDrag } from "../lib/usePlanDrag";
 import { useOffWhileWaking, useWaking } from "../lib/waking";
 
 export type TaskView = "today" | "upcoming" | "all" | "completed" | "category";
@@ -98,6 +101,7 @@ export function TasksPage({ view }: { view: TaskView }) {
   // The checkbox changes at once (optimistic); if the server refuses, it
   // flips back and toggleError explains why.
   const toggle = (t: Task) => {
+    m.setBlock.reset();
     if (t.isCompleted) {
       m.complete.reset();
       m.reopen.mutate(t.id);
@@ -106,7 +110,7 @@ export function TasksPage({ view }: { view: TaskView }) {
       m.complete.mutate(t.id);
     }
   };
-  const toggleError = m.complete.error ?? m.reopen.error;
+  const toggleError = m.complete.error ?? m.reopen.error ?? m.setBlock.error;
 
   const isOverdue = (t: Task) => !t.isCompleted && !!t.dueAt && new Date(t.dueAt) < now;
 
@@ -165,6 +169,24 @@ export function TasksPage({ view }: { view: TaskView }) {
   const planReady = showPlan && !loading && !main.error && !planEmpty;
   const leftover = today?.overdue.filter((t) => todayPlanRange(t, now) === null) ?? [];
   const unplanned = today?.unplanned ?? [];
+
+  // Dragging into and within the grid: a block keeps its length, a card gets the task's.
+  const canDrag = !phone && !waking;
+  const drag = usePlanDrag({
+    planned: blocks,
+    meetings,
+    lengthOf: (t) => {
+      const { start, end } = todayPlanRange(t) === null ? { start: 0, end: plannedMinutes(t, settings) } : span(t);
+      return blockLength(end - start);
+    },
+    onDrop: (t, target) => {
+      const times = dropTimes(target, new Date());
+      if (t.plannedStart && Date.parse(t.plannedStart) === Date.parse(times.start)) return; // back where it was
+      m.complete.reset();
+      m.reopen.reset();
+      m.setBlock.mutate({ id: t.id, ...times });
+    },
+  });
 
   const plan = usePlanToday();
   const [noPlaceFor, setNoPlaceFor] = useState(0);
@@ -307,6 +329,8 @@ export function TasksPage({ view }: { view: TaskView }) {
                 categoryById={categoryById}
                 selectedId={selectedId}
                 onSelect={(id) => select(id === selectedId ? null : id)}
+                drag={drag}
+                canDrag={canDrag}
               >
                 {planEmpty ? (
                   <PlanEmpty
@@ -333,7 +357,13 @@ export function TasksPage({ view }: { view: TaskView }) {
         {phone ? null : selectedId ? (
           <TaskDetail taskId={selectedId} onClose={() => select(null)} />
         ) : planReady && leftover.length + unplanned.length > 0 ? (
-          <UnplannedPanel leftover={leftover} unplanned={unplanned} categoryById={categoryById} onOpen={(t) => select(t.id)} />
+          <UnplannedPanel
+            leftover={leftover}
+            unplanned={unplanned}
+            categoryById={categoryById}
+            onOpen={(t) => select(t.id)}
+            drag={drag}
+          />
         ) : null}
       </div>
 
