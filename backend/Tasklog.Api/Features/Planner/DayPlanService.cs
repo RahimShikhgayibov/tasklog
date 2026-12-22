@@ -52,6 +52,8 @@ public sealed class DayPlanService(AppDbContext db, IBusySource busy, PlannerOpt
         {
             if (blocks.TryGetValue(task.Id, out var block))
             {
+                // Today's locked blocks never move, so this lock came with an earlier day's block.
+                if (task.PlannedStart != block.StartUtc) task.IsPlanLocked = false;
                 task.PlannedStart = block.StartUtc;
                 task.PlannedEnd = block.EndUtc;
             }
