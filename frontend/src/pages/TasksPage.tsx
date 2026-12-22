@@ -1,17 +1,20 @@
 import { useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
 import { useParams, useSearchParams } from "react-router";
 import type { TaskQuery } from "../api/client";
-import { useCategories, useTaskMutations, useTasks } from "../api/hooks";
+import { useCategories, usePlanToday, useTaskMutations, useTasks } from "../api/hooks";
 import type { Category, Task } from "../api/types";
 import { BottomSheet } from "../components/BottomSheet";
-import { PlusIcon, SearchIcon } from "../components/Icons";
+import { DayGrid } from "../components/DayGrid";
+import { PlusIcon, RepeatIcon, SearchIcon } from "../components/Icons";
 import { ListChips } from "../components/ListChips";
 import { OverdueBar } from "../components/OverdueBar";
 import { QuickAdd } from "../components/QuickAdd";
+import { Segmented } from "../components/Segmented";
 import { TaskDetail } from "../components/TaskDetail";
 import { TaskRow } from "../components/TaskRow";
-import { formatDayHeading, formatLongDate, todayRange, toDateKey } from "../lib/dates";
+import { formatDayHeading, formatLongDate, todayPlanRange, todayRange, toDateKey } from "../lib/dates";
 import { groupToday, moveDue, todaySummary, type TodayGroups } from "../lib/today";
+import { readTodayView, saveTodayView } from "../lib/todayView";
 import { usePhone } from "../lib/usePhone";
 
 export type TaskView = "today" | "upcoming" | "all" | "completed" | "category";
@@ -75,6 +78,12 @@ export function TasksPage({ view }: { view: TaskView }) {
     setParams(next, { replace: true });
   };
 
+  const dropTag = () => {
+    const next = new URLSearchParams(params);
+    next.delete("tag");
+    setParams(next);
+  };
+
   // The checkbox changes at once (optimistic); if the server refuses, it
   // flips back and toggleError explains why.
   const toggle = (t: Task) => {
@@ -115,6 +124,35 @@ export function TasksPage({ view }: { view: TaskView }) {
   const today = view === "today" ? groupToday([...(main.data ?? []), ...(doneToday.data ?? [])], now) : null;
   const loading = main.isLoading || doneToday.isLoading;
 
+  // "Bu gün" as a list or as a plan. A search or a tag gives a list of
+  // results, whatever the switch was set to.
+  const [mode, setMode] = useState(readTodayView);
+  const showPlan = view === "today" && mode === "plan" && !searchText && !search && !tag;
+  const switchMode = (next: typeof mode) => {
+    setMode(next);
+    saveTodayView(next);
+    if (next === "plan") {
+      setSearchText("");
+      if (tag) dropTag();
+    }
+  };
+  const blocks = today ? [...today.planned, ...today.done.filter((t) => todayPlanRange(t, now) !== null)] : [];
+
+  const plan = usePlanToday();
+  const [noPlaceFor, setNoPlaceFor] = useState(0);
+  const planToday = () => {
+    setNoPlaceFor(0);
+    plan.mutate(undefined, {
+      // A block whose event the user deleted in Google was not short of room.
+      onSuccess: (p) => setNoPlaceFor(p.unplanned.filter((u) => u.reason !== "RemovedInCalendar").length),
+    });
+  };
+  useEffect(() => {
+    if (noPlaceFor === 0) return;
+    const id = setTimeout(() => setNoPlaceFor(0), 5000);
+    return () => clearTimeout(id);
+  }, [noPlaceFor]);
+
   const rowProps = (t: Task) => ({
     task: t,
     category: t.categoryId ? categoryById.get(t.categoryId) : undefined,
@@ -138,7 +176,7 @@ export function TasksPage({ view }: { view: TaskView }) {
     <div className="page">
       {phone && (view === "all" || view === "completed" || view === "category") ? <ListChips categories={categories} /> : null}
 
-      <header className="page-header">
+      <header className={view === "today" ? "page-header today-header" : "page-header"}>
         <div>
           <p className="eyebrow">{view === "today" ? formatLongDate(now) : heading.sub}</p>
           <h1 className="page-title">
@@ -150,7 +188,30 @@ export function TasksPage({ view }: { view: TaskView }) {
             <p className="day-summary">{loading || main.error || search || tag ? null : todaySummary(today, now)}</p>
           ) : null}
         </div>
-        <SearchBox value={searchText} onChange={setSearchText} collapsible={view === "today"} />
+        <div className="header-actions">
+          <SearchBox value={searchText} onChange={setSearchText} collapsible={view === "today"} />
+          {view === "today" ? (
+            <Segmented
+              label="Görünüş"
+              options={[
+                { value: "list", label: "Siyahı" },
+                { value: "plan", label: "Plan" },
+              ]}
+              value={showPlan ? "plan" : "list"}
+              onChange={switchMode}
+            />
+          ) : null}
+        </div>
+        {showPlan ? (
+          <div className="refresh-plan">
+            <span className="muted small" role="status">
+              {noPlaceFor > 0 ? `${noPlaceFor} iş üçün yer tapılmadı` : null}
+            </span>
+            <button type="button" className="btn btn-outline btn-sm" disabled={plan.isPending} onClick={planToday}>
+              {plan.isPending ? <span className="spinner" /> : <RepeatIcon size={14} />} Planı yenilə
+            </button>
+          </div>
+        ) : null}
       </header>
 
       <div className="split">
@@ -176,11 +237,7 @@ export function TasksPage({ view }: { view: TaskView }) {
                 <button
                   type="button"
                   className="chip active"
-                  onClick={() => {
-                    const next = new URLSearchParams(params);
-                    next.delete("tag");
-                    setParams(next);
-                  }}
+                  onClick={dropTag}
                 >
                   #{tag} ✕
                 </button>
@@ -197,8 +254,22 @@ export function TasksPage({ view }: { view: TaskView }) {
               Dəyişiklik saxlanmadı: {saveError}
             </p>
           ) : null}
+          {plan.error ? (
+            <p className="form-error" role="alert">
+              Plan yenilənmədi: {plan.error.message}
+            </p>
+          ) : null}
 
-          {loading ? null : today ? (
+          {loading ? null : today && showPlan ? (
+            main.error ? null : (
+              <DayGrid
+                planned={blocks}
+                categoryById={categoryById}
+                selectedId={selectedId}
+                onSelect={(id) => select(id === selectedId ? null : id)}
+              />
+            )
+          ) : today ? (
             <TodayList groups={today} rowProps={rowProps} loaded={!main.error} />
           ) : view === "upcoming" || view === "completed" ? (
             <GroupedByDay tasks={tasks} by={view === "completed" ? "completedAt" : "dueAt"} rowProps={rowProps} />
