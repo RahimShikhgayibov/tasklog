@@ -263,6 +263,16 @@ a { color: var(--accent-ink); }
 }
 .segmented button.active { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08); }
 
+/* One choice out of a few (Segmented.tsx): Növ, and Siyahı | Plan. */
+.switch { display: flex; padding: 4px; background: var(--track); border-radius: var(--radius); }
+.switch button {
+  flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; padding: 0 12px;
+  border: 0; border-radius: 8px; background: transparent; color: var(--ink-2); font-size: 13px; white-space: nowrap; cursor: pointer;
+}
+.switch button[aria-pressed="true"] {
+  background: var(--surface); color: var(--accent-ink); font-weight: 600; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+
 .pill { font-size: 12px; font-weight: 600; padding: 2px 9px; border-radius: 999px; white-space: nowrap; }
 .pill-high { background: var(--high-bg); color: var(--high-ink); }
 .kind-deep { color: var(--focus-ink); flex: none; }
@@ -323,6 +333,7 @@ a { color: var(--accent-ink); }
 /* Fixed widths, so icons, dots and hours line up from row to row. */
 .meta-kind { min-width: 66px; }
 .meta-category { min-width: 8px; }
+.meta-time svg { margin-right: 5px; vertical-align: -1px; }
 .meta-time { min-width: 96px; text-align: right; white-space: nowrap; font-family: var(--mono); font-size: 12px; }
 .meta-time.overdue { color: var(--high-ink); }
 .pill-late { background: var(--high-bg); color: var(--now); }
@@ -366,6 +377,14 @@ button.overdue-bar { padding-right: 16px; cursor: pointer; }
 .detail-title { flex: 1; min-width: 0; font-size: 19px; font-weight: 700; letter-spacing: -0.01em; line-height: 1.3; resize: none; field-sizing: content; }
 .field-grid { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 10px 12px; align-items: center; }
 .field-grid > label { color: var(--muted); font-size: 13px; }
+.estimate-chips .chip { min-width: 44px; padding: 0 10px; }
+.time-card {
+  display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 8px 8px 8px 14px; border-radius: var(--radius);
+  background: var(--focus-bg); color: var(--focus-ink);
+}
+.time-card > svg { flex: none; }
+.time-card-text { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; }
+.time-card-range { font-family: var(--mono); font-weight: 600; white-space: nowrap; }
 .subtask-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .subtask { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 40px; }
 .subtask-check { display: flex; align-items: center; gap: 10px; cursor: pointer; flex: 1; min-width: 0; }
@@ -482,6 +501,10 @@ button.overdue-bar { padding-right: 16px; cursor: pointer; }
   .page-header .segmented > * { flex: 1; }
 
   .skeleton-row { height: 60px; }
+
+  /* A finger needs 44px. */
+  .detail .switch button, .detail .estimate-chips .chip, .time-card .btn { min-height: 44px; }
+  .detail .switch button { padding: 0 6px; }
 
   /* Task row: the title on its own line, everything else under it. */
   .task-row { align-items: flex-start; min-height: 60px; padding: 4px 16px 4px 4px; }

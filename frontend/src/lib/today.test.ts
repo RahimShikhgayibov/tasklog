@@ -21,6 +21,7 @@ const task = (id: string, over: Partial<Task> = {}): Task => ({
   estimateMinutes: null,
   plannedStart: null,
   plannedEnd: null,
+  isPlanLocked: false,
   subTasks: [],
   createdAt: at(20, 9),
   updatedAt: at(20, 9),

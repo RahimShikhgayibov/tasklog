@@ -1,12 +1,15 @@
 import { useState, type FormEvent, type KeyboardEvent } from "react";
 import { Link } from "react-router";
-import { useActivity, useCategories, useTask, useTaskMutations } from "../api/hooks";
-import type { Priority, Recurrence, Task, TaskKind, UpdateTaskInput } from "../api/types";
-import { formatTime, fromLocalInputValue, toLocalInputValue, todayPlanRange } from "../lib/dates";
-import { defaultMinutes, describeAction, describeChange, KINDS, PRIORITIES, RECURRENCES } from "../lib/labels";
+import { useActivity, useCategories, usePlannerSettings, useTask, useTaskMutations } from "../api/hooks";
+import type { Priority, Recurrence, Task, UpdateTaskInput } from "../api/types";
+import { formatTime, fromLocalInputValue, toLocalInputValue } from "../lib/dates";
+import { estimateChips } from "../lib/estimate";
+import { describeAction, describeChange, KINDS, plannedMinutes, PRIORITIES, RECURRENCES } from "../lib/labels";
 import { isNoopPatch } from "../lib/taskCache";
 import { KindIcon } from "./KindIcon";
 import { CheckIcon, CloseIcon, PlusIcon, TrashIcon } from "./Icons";
+import { Segmented } from "./Segmented";
+import { TimeCard } from "./TimeCard";
 
 interface Props {
   taskId: string;
@@ -40,13 +43,13 @@ function DetailForm({ task, onClose }: { task: Task; onClose: () => void }) {
   const [tagText, setTagText] = useState(task.tags.map((t) => `#${t}`).join(" "));
   const [due, setDue] = useState(toLocalInputValue(task.dueAt));
   const [newSub, setNewSub] = useState("");
-  const [estimate, setEstimate] = useState(task.estimateMinutes?.toString() ?? "");
-  const plan = todayPlanRange(task);
+  const minutes = plannedMinutes(task, usePlannerSettings());
 
   // Only the changed fields are passed; the full PUT body is built from the
   // newest copy of the task right before it is sent (see useTaskMutations).
   const save = (patch: Partial<UpdateTaskInput>) => {
     if (isNoopPatch(task, patch)) return; // nothing changed
+    m.place.reset(); // "no room" was about the task as it was
     m.update.mutate({ id: task.id, patch, base: task });
   };
 
@@ -61,17 +64,6 @@ function DetailForm({ task, onClose }: { task: Task; onClose: () => void }) {
       .map((t) => t.replace(/^#/, ""))
       .filter(Boolean);
     save({ tags });
-  };
-
-  // 5–480 minutes. An empty or invalid value goes back to what is saved:
-  // the API keeps the current estimate when none is sent.
-  const saveEstimate = () => {
-    const minutes = Number(estimate);
-    if (estimate.trim() === "" || !Number.isInteger(minutes) || minutes < 5 || minutes > 480) {
-      setEstimate(task.estimateMinutes?.toString() ?? "");
-      return;
-    }
-    save({ estimateMinutes: minutes });
   };
 
   const addSub = (e: FormEvent) => {
@@ -141,7 +133,39 @@ function DetailForm({ task, onClose }: { task: Task; onClose: () => void }) {
         </button>
       </div>
 
-      {plan && !task.isCompleted ? <p className="muted small">Plan: {plan}</p> : null}
+      <div className="stack-6">
+        <span className="section-label">Növ</span>
+        <Segmented
+          label="Növ"
+          options={KINDS.map((k) => ({ ...k, icon: <KindIcon kind={k.value} /> }))}
+          value={task.kind}
+          onChange={(kind) => save({ kind })}
+        />
+      </div>
+
+      <div className="stack-6">
+        <span className="section-label">Təxmini müddət, dəq</span>
+        <div className="chips estimate-chips" role="group" aria-label="Təxmini müddət, dəqiqə">
+          {estimateChips(minutes).map((n) => (
+            <button
+              key={n}
+              type="button"
+              className={n === minutes ? "chip active" : "chip"}
+              aria-pressed={n === minutes}
+              onClick={() => save({ estimateMinutes: n })}
+            >
+              {n}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {task.isCompleted ? null : (
+        <div className="stack-6">
+          <span className="section-label">Vaxt</span>
+          <TimeCard task={task} place={m.place} setLock={m.setLock} />
+        </div>
+      )}
 
       <div className="field-grid">
         <label htmlFor="detail-priority">Prioritet</label>
@@ -157,39 +181,6 @@ function DetailForm({ task, onClose }: { task: Task; onClose: () => void }) {
             </option>
           ))}
         </select>
-
-        <label htmlFor="detail-kind">Növ</label>
-        {/* An <option> holds only text, so the icon stands beside the list. */}
-        <div className="row gap-8">
-          <KindIcon kind={task.kind} size={18} />
-          <select
-            id="detail-kind"
-            className="input grow"
-            value={task.kind}
-            onChange={(e) => save({ kind: e.target.value as TaskKind })}
-          >
-            {KINDS.map((k) => (
-              <option key={k.value} value={k.value}>
-                {k.label}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <label htmlFor="detail-estimate">Müddət (dəq)</label>
-        <input
-          id="detail-estimate"
-          type="number"
-          inputMode="numeric"
-          className="input"
-          min={5}
-          max={480}
-          placeholder={String(defaultMinutes(task.kind))}
-          value={estimate}
-          onChange={(e) => setEstimate(e.target.value)}
-          onBlur={saveEstimate}
-          onKeyDown={blurOnEnter}
-        />
 
         <label htmlFor="detail-due">Son tarix</label>
         <div className="row gap-8">
