@@ -1,4 +1,5 @@
 import type { Category, Task } from "../api/types";
+import { todayPlanRange } from "../lib/dates";
 import { defaultMinutes, kindLabel, recurrenceLabel } from "../lib/labels";
 import { isFromEarlierDay, rowTime } from "../lib/today";
 import { CheckIcon, RepeatIcon, SubtaskIcon } from "./Icons";
@@ -24,6 +25,7 @@ export function TaskRow({ task, category, selected, overdue, onToday = false, on
   const done = task.isCompleted;
   const doneSubs = task.subTasks.filter((s) => s.isDone).length;
   const time = rowTime(task, onToday);
+  const late = overdue && !(onToday && todayPlanRange(task)); // a plan block is not a deadline
 
   return (
     <div className={`task-row${done ? " done" : ""}${selected ? " selected" : ""}`}>
@@ -69,7 +71,7 @@ export function TaskRow({ task, category, selected, overdue, onToday = false, on
               </>
             ) : null}
           </span>
-          <span className={overdue ? "meta-time overdue" : "meta-time"}>{time}</span>
+          <span className={late ? "meta-time overdue" : "meta-time"}>{time}</span>
         </span>
       </button>
     </div>

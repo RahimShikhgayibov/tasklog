@@ -1,13 +1,15 @@
-import { useEffect, useMemo, useState, type ComponentProps } from "react";
+import { useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
 import { useParams, useSearchParams } from "react-router";
 import type { TaskQuery } from "../api/client";
 import { useCategories, useTaskMutations, useTasks } from "../api/hooks";
 import type { Category, Task } from "../api/types";
 import { SearchIcon } from "../components/Icons";
+import { OverdueBar } from "../components/OverdueBar";
 import { QuickAdd } from "../components/QuickAdd";
 import { TaskDetail } from "../components/TaskDetail";
 import { TaskRow } from "../components/TaskRow";
 import { formatDayHeading, formatLongDate, todayRange, toDateKey } from "../lib/dates";
+import { groupToday, moveDue, todaySummary, type TodayGroups } from "../lib/today";
 
 export type TaskView = "today" | "upcoming" | "all" | "completed" | "category";
 
@@ -82,6 +84,19 @@ export function TasksPage({ view }: { view: TaskView }) {
 
   const isOverdue = (t: Task) => !t.isCompleted && !!t.dueAt && new Date(t.dueAt) < now;
 
+  // One PUT per task, through the write queue. All answers are awaited: the
+  // mutation's own error state would only tell about the last one.
+  const [moveError, setMoveError] = useState<string | null>(null);
+  const moveOverdue = async (list: Task[], daysFromToday: 0 | 1) => {
+    setMoveError(null);
+    const results = await Promise.allSettled(
+      list.map((t) => m.update.mutateAsync({ id: t.id, patch: { dueAt: moveDue(t.dueAt!, daysFromToday) }, base: t })),
+    );
+    const failed = results.find((r) => r.status === "rejected");
+    if (failed) setMoveError(failed.reason instanceof Error ? failed.reason.message : String(failed.reason));
+  };
+  const saveError = toggleError?.message ?? moveError;
+
   const applyFilter = (list: Task[]) =>
     list.filter((t) => {
       if (filter === "high") return t.priority === "High";
@@ -91,7 +106,8 @@ export function TasksPage({ view }: { view: TaskView }) {
     });
 
   const tasks = applyFilter(main.data ?? []);
-  const completedToday = applyFilter(doneToday.data ?? []);
+  const today = view === "today" ? groupToday([...(main.data ?? []), ...(doneToday.data ?? [])], now) : null;
+  const loading = main.isLoading || doneToday.isLoading;
 
   const rowProps = (t: Task) => ({
     task: t,
@@ -114,17 +130,9 @@ export function TasksPage({ view }: { view: TaskView }) {
             {category ? <span className="swatch lg" style={{ background: category.color }} /> : null}
             {heading.title}
           </h1>
+          {today ? <p className="day-summary">{loading || main.error ? null : todaySummary(today, now)}</p> : null}
         </div>
-        <label className="search">
-          <SearchIcon size={16} />
-          <span className="sr-only">Axtar</span>
-          <input
-            type="search"
-            placeholder="Tapşırıq axtar…"
-            value={searchText}
-            onChange={(e) => setSearchText(e.target.value)}
-          />
-        </label>
+        <SearchBox value={searchText} onChange={setSearchText} collapsible={view === "today"} />
       </header>
 
       <div className="split">
@@ -140,19 +148,21 @@ export function TasksPage({ view }: { view: TaskView }) {
             />
           ) : null}
 
-          <div className="row space-between wrap gap-12">
+          {view !== "today" || tag ? (
             <div className="chips" role="group" aria-label="Filtr">
-              {FILTERS.map((f) => (
-                <button
-                  key={f.value}
-                  type="button"
-                  className={filter === f.value ? "chip active" : "chip"}
-                  aria-pressed={filter === f.value}
-                  onClick={() => setFilter(f.value)}
-                >
-                  {f.label}
-                </button>
-              ))}
+              {view !== "today"
+                ? FILTERS.map((f) => (
+                    <button
+                      key={f.value}
+                      type="button"
+                      className={filter === f.value ? "chip active" : "chip"}
+                      aria-pressed={filter === f.value}
+                      onClick={() => setFilter(f.value)}
+                    >
+                      {f.label}
+                    </button>
+                  ))
+                : null}
               {tag ? (
                 <button
                   type="button"
@@ -167,24 +177,20 @@ export function TasksPage({ view }: { view: TaskView }) {
                 </button>
               ) : null}
             </div>
-          </div>
+          ) : null}
+
+          {today ? <OverdueBar tasks={today.overdue} onMove={moveOverdue} onOpen={(t) => select(t.id)} /> : null}
 
           {main.isLoading ? <p className="muted">Yüklənir…</p> : null}
           {main.error ? <ErrorBox message={main.error.message} /> : null}
-          {toggleError ? (
+          {saveError ? (
             <p className="form-error" role="alert">
-              Dəyişiklik saxlanmadı: {toggleError.message}
+              Dəyişiklik saxlanmadı: {saveError}
             </p>
           ) : null}
 
-          {view === "today" ? (
-            <TodayLists
-              tasks={tasks}
-              completed={completedToday}
-              isOverdue={isOverdue}
-              rowProps={rowProps}
-              loaded={!main.isLoading}
-            />
+          {today ? (
+            <TodayList groups={today} rowProps={rowProps} loaded={!loading && !main.error} />
           ) : view === "upcoming" || view === "completed" ? (
             <GroupedByDay tasks={tasks} by={view === "completed" ? "completedAt" : "dueAt"} rowProps={rowProps} />
           ) : (
@@ -200,53 +206,84 @@ export function TasksPage({ view }: { view: TaskView }) {
 
 type RowProps = (t: Task) => ComponentProps<typeof TaskRow>;
 
-function TodayLists({
-  tasks,
-  completed,
-  isOverdue,
-  rowProps,
-  loaded,
-}: {
-  tasks: Task[];
-  completed: Task[];
-  isOverdue: (t: Task) => boolean;
-  rowProps: RowProps;
-  loaded: boolean;
-}) {
-  // A row ticked (or unticked) a moment ago is already changed in the cache,
-  // while the server lists are refreshed only afterwards. Sorting by the
-  // row's own state moves it to the right section straight away.
-  const all = [...tasks, ...completed.filter((c) => !tasks.some((t) => t.id === c.id))];
-  const open = all.filter((t) => !t.isCompleted);
-  const done = all.filter((t) => t.isCompleted);
+/** One card with up to three groups; an empty group is left out. */
+function TodayList({ groups, rowProps, loaded }: { groups: TodayGroups; rowProps: RowProps; loaded: boolean }) {
+  const shown = [
+    { title: "Planlı", tasks: groups.planned },
+    { title: "Plansız", tasks: groups.unplanned },
+    { title: "Tamamlanan", tasks: groups.done },
+  ].filter((g) => g.tasks.length > 0);
 
-  const overdue = open.filter(isOverdue);
-  const today = open.filter((t) => !isOverdue(t));
-  const total = all.length;
-  const pct = total === 0 ? 0 : Math.round((done.length / total) * 100);
+  // Only overdue tasks: the bar above says it all.
+  if (shown.length === 0) return loaded && groups.overdue.length === 0 ? <EmptyState /> : null;
 
   return (
-    <>
-      {total > 0 ? (
-        <div className="progress-line">
-          <span className="muted small nowrap">
-            {done.length} / {total} tamamlandı
-          </span>
-          <div className="progress">
-            <div style={{ width: `${pct}%` }} />
-          </div>
-          <span className="small strong">{pct}%</span>
-        </div>
-      ) : null}
+    <div className="task-list">
+      {shown.map((g) => (
+        <section key={g.title} className="task-group" aria-label={g.title}>
+          <h2 className="group-title">
+            {g.title} · {g.tasks.length}
+          </h2>
+          {g.tasks.map((t) => (
+            <TaskRow key={t.id} {...rowProps(t)} />
+          ))}
+        </section>
+      ))}
+    </div>
+  );
+}
 
-      {overdue.length > 0 ? (
-        <TaskSection title={`Gecikən · ${overdue.length}`} tone="danger" tasks={overdue} rowProps={rowProps} />
-      ) : null}
-      <TaskSection title={`Bu gün · ${today.length}`} tasks={today} rowProps={rowProps} empty={loaded && total === 0} />
-      {done.length > 0 ? (
-        <TaskSection title={`Tamamlanan · ${done.length}`} tasks={done} rowProps={rowProps} />
-      ) : null}
-    </>
+/**
+ * The search field. Collapsible ("Bu gün"): an icon button until it is
+ * pressed; left empty, it closes again on Esc or when the focus leaves.
+ */
+function SearchBox({ value, onChange, collapsible }: { value: string; onChange: (v: string) => void; collapsible: boolean }) {
+  const [opened, setOpened] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const moveFocus = useRef(false); // only after a click or Esc, not on the first render or on blur
+  const open = !collapsible || opened || value !== "";
+
+  useEffect(() => {
+    if (moveFocus.current) (open ? input : button).current?.focus();
+    moveFocus.current = false;
+  }, [open]);
+
+  if (!open) {
+    return (
+      <button
+        ref={button}
+        type="button"
+        className="icon-btn search-btn"
+        aria-label="Axtar"
+        onClick={() => {
+          moveFocus.current = true;
+          setOpened(true);
+        }}
+      >
+        <SearchIcon />
+      </button>
+    );
+  }
+
+  return (
+    <label className="search">
+      <SearchIcon size={16} />
+      <span className="sr-only">Axtar</span>
+      <input
+        ref={input}
+        type="search"
+        placeholder="Tapşırıq axtar…"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        onBlur={() => setOpened(false)}
+        onKeyDown={(e) => {
+          if (e.key !== "Escape" || !collapsible || value !== "") return; // with text, Esc clears it (the browser's own)
+          moveFocus.current = true;
+          setOpened(false);
+        }}
+      />
+    </label>
   );
 }
 
@@ -279,18 +316,16 @@ function TaskSection({
   title,
   tasks,
   rowProps,
-  tone,
   empty,
 }: {
   title: string | null;
   tasks: Task[];
   rowProps: RowProps;
-  tone?: "danger";
   empty?: boolean;
 }) {
   return (
     <div className="stack-8">
-      {title ? <h2 className={tone === "danger" ? "section-title danger" : "section-title"}>{title}</h2> : null}
+      {title ? <h2 className="section-title">{title}</h2> : null}
       {tasks.length > 0 ? (
         <div className="task-list">
           {tasks.map((t) => (

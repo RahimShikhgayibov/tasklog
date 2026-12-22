@@ -29,7 +29,7 @@ export interface TodayGroups {
  */
 export function groupToday(tasks: Task[], now = new Date()): TodayGroups {
   const end = endOfDay(now);
-  const unique = [...new Map(tasks.map((t) => [t.id, t])).values()];
+  const unique = tasks.filter((t, i) => tasks.findIndex((x) => x.id === t.id) === i);
   // Without a deadline, or moved to a later day just now: no longer today's.
   const open = unique.filter((t) => !t.isCompleted && !!t.dueAt && new Date(t.dueAt) <= end);
 
