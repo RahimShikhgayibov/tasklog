@@ -73,6 +73,12 @@ public sealed record PlanDto(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<PlanDayDto>? Days = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<DateOnly>? Upcoming = null);
 
+/// <summary>A day a plan will have, if all goes as planned. Not a task yet.</summary>
+/// <param name="Time">"HH:mm" local; null = any time of the day.</param>
+/// <param name="Number">Course: which of its times it will be, when none before it is missed.</param>
+public sealed record UpcomingPlanDto(
+    Guid PlanId, Guid AreaId, string Title, DateOnly Date, string? Time, int DurationMinutes, PlanKind Kind, int? Number, int? Length);
+
 /// <summary>For the backup: the plan as it is stored, without what is counted from its days.</summary>
 public sealed record PlanExportDto(
     Guid Id, Guid AreaId, string Title, PlanKind Kind, PlanSchedule Schedule, int? Weekdays, int? IntervalDays,
@@ -110,6 +116,20 @@ public static class PlanMapping
             row?.TaskId,
             withDays ? p.Days.Where(d => d.Date <= today).OrderBy(d => d.Date).Select(d => new PlanDayDto(d.Date, Cell(d, today))).ToList() : null,
             withDays ? ahead.Where(d => p.Days.All(x => x.Date != d || x.Date > today)).ToList() : null);
+    }
+
+    /// <summary>
+    /// The plan's days from tomorrow on, up to <paramref name="days"/> of them on the calendar. A missed
+    /// task that already waits on a later day is a task, not a forecast: it is left out, but counted.
+    /// </summary>
+    public static IEnumerable<UpcomingPlanDto> ToUpcoming(this Plan p, DateOnly today, int days)
+    {
+        var used = PlanRules.Used(p);
+        return PlanRules.Ahead(p, today)
+            .Select((date, i) => new UpcomingPlanDto(
+                p.Id, p.AreaId, p.Title, date, Clock(p.FixedTime), p.DurationMinutes, p.Kind,
+                p.Kind == PlanKind.Course ? used + 1 + i : null, p.Length))
+            .Where(u => u.Date > today && u.Date <= today.AddDays(days) && p.Days.All(d => d.Date != u.Date));
     }
 
     private static PlanCell Cell(PlanDay day, DateOnly today) => day.Status switch

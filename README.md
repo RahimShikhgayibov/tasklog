@@ -276,6 +276,7 @@ Məşğul vaxt Google Calendar-dan gəlir (`IBusySource`). Calendar qoşulmayıb
 | GET / POST / PUT / DELETE | `/api/categories[/{id}]` | kateqoriyalar (sahə olanı silmək 409) |
 | GET / POST / DELETE | `/api/areas[/{id}]` | sahələr; POST: `{categoryId, icon}` və ya `{name, color, icon}` |
 | GET / POST / PUT / DELETE | `/api/plans[/{id}]` | kurs və rutinlər; siyahıda `?areaId=`, tək planda bütün günləri də |
+| GET | `/api/plans/upcoming?days=7` | sabahdan başlayaraq aktiv planların proqnozu (1–14 gün); tapşırıq yaratmır |
 | POST | `/api/plans/{id}/pause` · `/resume` · `/finish` | fasilə ver / davam et / bitir |
 | GET | `/api/activity?taskId=&action=&cursor=&limit=` | tarixçə (cursor pagination) |
 | GET | `/api/activity/summary?from=&to=` · `/api/activity/export` | gün xülasəsi · CSV |
