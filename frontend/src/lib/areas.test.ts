@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Area, TaskCounts } from "../api/types";
-import { areaCount, areaRowTime, areasSummary, areaToday, areaTone, plainCategories } from "./areas";
+import { areaCount, areaRowTime, areasSummary, areaToday, areaTone, plainCategories, planTaskArea } from "./areas";
+import { testPlan } from "./testPlan";
 import { at, testTask } from "./testTask";
 
 const now = new Date(at(12));
@@ -74,6 +75,16 @@ describe("areaToday", () => {
   });
 
   it("nothing", () => expect(areaToday([], now)).toEqual({ rows: [], done: 0, total: 0 }));
+});
+
+it("planTaskArea: by the category, else by the plan, and only for a plan's task", () => {
+  const area = (id: string): Area => ({ id, categoryId: `c-${id}`, name: id, color: "#db2777", icon: "heart", order: 0 });
+  const areas = [area("a1"), area("a2")];
+  const plans = [testPlan({ id: "p1", areaId: "a1" })];
+  expect(planTaskArea(testTask("t", { planId: "p1", categoryId: "c-a2" }), areas, plans)?.id).toBe("a2");
+  expect(planTaskArea(testTask("t", { planId: "p1", categoryId: null }), areas, plans)?.id).toBe("a1");
+  expect(planTaskArea(testTask("t", { planId: "gone" }), areas, plans)).toBeUndefined();
+  expect(planTaskArea(testTask("t", { categoryId: "c-a1" }), areas, plans)).toBeUndefined();
 });
 
 describe("areasSummary", () => {

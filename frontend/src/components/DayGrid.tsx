@@ -1,12 +1,16 @@
-import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react";
 import { usePlannerSettings } from "../api/hooks";
-import type { Category, Meeting, Task } from "../api/types";
+import type { Area, Category, Meeting, Task } from "../api/types";
 import { formatTime, formatTimeRange } from "../lib/dates";
-import { blockLook, gridHours, HOUR_PX, layoutBlocks, minuteOfDay, px, type PlacedBlock } from "../lib/dayGrid";
+import { areaTone } from "../lib/areas";
+import { blockLook, gridHours, HOUR_PX, isChip, layoutBlocks, layoutChips, minuteOfDay, px, type PlacedBlock } from "../lib/dayGrid";
 import type { MeetingBlock as MeetingSlot } from "../lib/meetings";
+import { usePhone } from "../lib/usePhone";
 import type { PlanDrag } from "../lib/usePlanDrag";
+import { AreaIcon } from "./AreaIcon";
 import { CalendarIcon, CheckIcon, LockIcon } from "./Icons";
 import { MeetingInfo } from "./MeetingInfo";
+import { PlanChip } from "./PlanChip";
 
 interface Props {
   /** The tasks with a block today. */
@@ -15,8 +19,12 @@ interface Props {
   /** The meetings are from the last time Google could be read. */
   meetingsOld: boolean;
   categoryById: Map<string, Category>;
+  /** The area of a plan's task. */
+  areaOf: (task: Task) => Area | undefined;
   selectedId: string | null;
   onSelect: (id: string) => void;
+  /** A chip's own checkbox. */
+  onToggle: (task: Task) => void;
   drag: PlanDrag;
   /** Blocks can be dragged (desktop, and the server is up). */
   canDrag: boolean;
@@ -24,21 +32,29 @@ interface Props {
   children?: ReactNode;
 }
 
-/** Today as hours from top to bottom, with a card for each plan block. */
+/** Today as hours from top to bottom, with a card for each plan block. The short tasks of courses and routines are chips at the right. */
 export function DayGrid({
   planned,
   meetings,
   meetingsOld,
   categoryById,
+  areaOf,
   selectedId,
   onSelect,
+  onToggle,
   drag,
   canDrag,
   children,
 }: Props) {
   const { focusStart, focusEnd } = usePlannerSettings();
+  const phone = usePhone();
   const { first, last } = gridHours([...planned, ...meetings], drag.movingId !== null);
   const [opened, setOpened] = useState<{ meeting: Meeting; anchor: HTMLElement } | null>(null);
+  const chips = layoutChips(planned.filter(isChip), first);
+  const blocks = layoutBlocks<Task | MeetingSlot>([...planned.filter((t) => !isChip(t)), ...meetings], first, chips);
+  const categoryOf = (t: Task) => (t.categoryId ? categoryById.get(t.categoryId) : undefined);
+  /** A plan's task has its area's colors; until the areas are loaded, the category's: they are the same. */
+  const toneOf = (t: Task) => (t.planId ? areaTone(areaOf(t)?.color ?? categoryOf(t)?.color ?? NO_AREA) : undefined);
   const y = (minutes: number) => px(minutes - first * 60);
   const clock = (hhmm: string) => {
     const [h = 0, m = 0] = hhmm.split(":").map(Number);
@@ -82,7 +98,7 @@ export function DayGrid({
           <div className="focus-window" style={{ top: y(clock(focusStart)), height: px(clock(focusEnd) - clock(focusStart)) }} />
           <NowLine first={first} last={last} />
           <div className="day-grid-blocks">
-            {layoutBlocks<Task | MeetingSlot>([...planned, ...meetings], first).map(({ task: item, ...place }) =>
+            {blocks.map(({ task: item, ...place }) =>
               "meeting" in item ? (
                 <MeetingBlock
                   key={item.id}
@@ -97,7 +113,9 @@ export function DayGrid({
                   key={item.id}
                   task={item}
                   place={place}
-                  category={item.categoryId ? categoryById.get(item.categoryId) : undefined}
+                  category={categoryOf(item)}
+                  area={areaOf(item)}
+                  tone={toneOf(item)}
                   selected={item.id === selectedId}
                   moving={item.id === drag.movingId}
                   onSelect={() => onSelect(item.id)}
@@ -105,6 +123,19 @@ export function DayGrid({
                 />
               ),
             )}
+            {chips.map(({ task, top }) => (
+              <PlanChip
+                key={task.id}
+                task={task}
+                top={top}
+                area={areaOf(task)}
+                tone={toneOf(task)!}
+                selected={task.id === selectedId}
+                phone={phone}
+                onSelect={() => onSelect(task.id)}
+                onToggle={() => onToggle(task)}
+              />
+            ))}
             {drag.target ? (
               <div
                 className={drag.target.overMeeting ? "drop-target warn" : "drop-target"}
@@ -146,12 +177,19 @@ function NowLine({ first, last }: { first: number; last: number }) {
 
 type Place = Omit<PlacedBlock, "task">;
 
-const placeStyle = ({ top, height, column, columns }: Place) => ({
-  top,
-  height,
-  left: `${(column / columns) * 100}%`,
-  width: `calc(${100 / columns}% - ${column < columns - 1 ? 4 : 0}px)`,
-});
+/** For a plan's task whose category and area are both gone. */
+const NO_AREA = "#3451d1";
+
+/** --chip-room (styles.css): the chips' strip with its gaps. */
+const placeStyle = ({ top, height, column, columns, narrow }: Place): CSSProperties => {
+  const gap = column < columns - 1 ? 4 : 0;
+  return {
+    top,
+    height,
+    left: narrow ? `calc((100% - var(--chip-room)) * ${column / columns})` : `${(column / columns) * 100}%`,
+    width: narrow ? `calc((100% - var(--chip-room)) / ${columns} - ${gap}px)` : `calc(${100 / columns}% - ${gap}px)`,
+  };
+};
 
 /** As many lines of the title as fit above the time. */
 const titleLines = (height: number) => ({ WebkitLineClamp: Math.max(1, Math.floor((height - 24) / 15)) });
@@ -192,6 +230,8 @@ function PlanBlock({
   task,
   place,
   category,
+  area,
+  tone,
   selected,
   moving,
   onSelect,
@@ -200,6 +240,9 @@ function PlanBlock({
   task: Task;
   place: Place;
   category?: Category;
+  /** Of a plan's task, with its colors. */
+  area?: Area;
+  tone?: CSSProperties;
   selected: boolean;
   /** Being dragged: what stays behind is dimmed. */
   moving: boolean;
@@ -207,13 +250,13 @@ function PlanBlock({
   onGrab?: (e: PointerEvent<HTMLElement>) => void;
 }) {
   const done = task.isCompleted;
-  const classes = ["plan-block", done ? "done" : blockLook(task, category), place.height < 40 ? "short" : "", selected ? "selected" : "", moving ? "moving" : ""];
+  const classes = ["plan-block", done ? "done" : tone ? "area" : blockLook(task, category), place.height < 40 ? "short" : "", selected ? "selected" : "", moving ? "moving" : ""];
 
   return (
     <button
       type="button"
       className={classes.filter(Boolean).join(" ")}
-      style={placeStyle(place)}
+      style={{ ...tone, ...placeStyle(place) }}
       aria-pressed={selected}
       onPointerDown={onGrab}
       onClick={onSelect}
@@ -230,6 +273,7 @@ function PlanBlock({
             <span className="sr-only">Kilidli: </span>
           </>
         ) : null}
+        {area ? <AreaIcon icon={area.icon} size={12} /> : null}
         {task.title}
       </span>
       <span className="plan-block-time">{formatTimeRange(task.plannedStart!, task.plannedEnd!)}</span>

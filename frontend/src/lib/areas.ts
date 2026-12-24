@@ -1,6 +1,6 @@
 import { isSameDay } from "date-fns";
 import type { CSSProperties } from "react";
-import type { Area, Category, Task, TaskCounts } from "../api/types";
+import type { Area, Category, Plan, Task, TaskCounts } from "../api/types";
 import { formatTime, isEndOfDay, todayPlanRange } from "./dates";
 import { groupToday, isFromEarlierDay, ofThem } from "./today";
 
@@ -27,6 +27,12 @@ export function areaTone(color: string): CSSProperties {
         "--a-tint": `color-mix(in srgb, ${color} 40%, var(--surface))`,
       };
   return tone as CSSProperties;
+}
+
+/** The area of a plan's task, by its category; by its plan when the category was changed. Undefined for any other task. */
+export function planTaskArea(t: Task, areas: Area[], plans: Plan[]): Area | undefined {
+  if (!t.planId) return undefined;
+  return areas.find((a) => a.categoryId === t.categoryId) ?? areas.find((a) => a.id === plans.find((p) => p.id === t.planId)?.areaId);
 }
 
 /** The categories that are not areas. */

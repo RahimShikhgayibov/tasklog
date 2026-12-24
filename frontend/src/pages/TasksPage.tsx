@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
 import { useParams, useSearchParams } from "react-router";
 import type { TaskQuery } from "../api/client";
-import { useCalendarEvents, useCategories, usePlannerSettings, usePlanToday, useTaskMutations, useTasks } from "../api/hooks";
+import { useAreas, useCalendarEvents, useCategories, usePlannerSettings, usePlans, usePlanToday, useTaskMutations, useTasks } from "../api/hooks";
 import type { Category, Task } from "../api/types";
 import { BottomSheet } from "../components/BottomSheet";
 import { CalendarLost } from "../components/CalendarLost";
@@ -17,6 +17,7 @@ import { TaskDetail } from "../components/TaskDetail";
 import { TaskRow } from "../components/TaskRow";
 import { UnplannedLine, UnplannedPanel } from "../components/UnplannedTasks";
 import { formatDayHeading, formatLongDate, formatTime, todayPlanRange, todayRange, toDateKey } from "../lib/dates";
+import { planTaskArea } from "../lib/areas";
 import { blockLength, dropTimes, span } from "../lib/dayGrid";
 import { plannedMinutes } from "../lib/labels";
 import { meetingBlocks, meetingsView, readMeetings } from "../lib/meetings";
@@ -54,6 +55,9 @@ export function TasksPage({ view }: { view: TaskView }) {
   const { data: categories = [] } = useCategories();
   const categoryById = useMemo(() => new Map(categories.map((c) => [c.id, c])), [categories]);
   const category = categoryId ? categoryById.get(categoryId) : undefined;
+  const { data: areas = [] } = useAreas();
+  const { data: plans = [] } = usePlans();
+  const areaOf = (t: Task) => planTaskArea(t, areas, plans);
 
   // Recomputed each render; cheap. Day boundaries are local, sent as UTC.
   const now = new Date();
@@ -329,8 +333,10 @@ export function TasksPage({ view }: { view: TaskView }) {
                 meetings={meetings}
                 meetingsOld={lost !== null}
                 categoryById={categoryById}
+                areaOf={areaOf}
                 selectedId={selectedId}
                 onSelect={(id) => select(id === selectedId ? null : id)}
+                onToggle={toggle}
                 drag={drag}
                 canDrag={canDrag}
               >

@@ -435,7 +435,8 @@ button.overdue-bar { padding-right: 16px; cursor: pointer; }
 }
 /* Covers the hour next to it. */
 .now-time { right: calc(100% + 6px); top: -8px; padding: 0 4px; background: var(--surface); color: var(--now); font-weight: 600; }
-.day-grid-blocks { position: absolute; z-index: 2; inset: 0 0 0 68px; pointer-events: none; }
+/* The chips' strip is a third of the width, without its 4px at both sides. */
+.day-grid-blocks { --chip-strip: 34%; --chip-room: calc(var(--chip-strip) + 4px); position: absolute; z-index: 2; inset: 0 0 0 68px; pointer-events: none; }
 .plan-block {
   position: absolute; display: flex; flex-direction: column; justify-content: center; gap: 1px; padding: 0 10px; overflow: hidden;
   border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); text-align: left;
@@ -446,6 +447,7 @@ button.overdue-bar { padding-right: 16px; cursor: pointer; }
 .plan-block.personal { background: var(--personal-bg); color: var(--personal-ink); border-color: var(--personal-line); }
 .plan-block.meeting { background: var(--meeting-bg); color: var(--meeting-ink); border-color: var(--meeting-line); }
 .plan-block.meeting.old { border-style: dashed; opacity: 0.75; }
+.plan-block.area { background: var(--a-soft); color: var(--a-ink); border-color: var(--a-tint); }
 .plan-block.done { background: var(--surface-muted); color: var(--muted); }
 /* 2px, without moving the text. */
 .plan-block.selected { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
@@ -458,6 +460,26 @@ button.overdue-bar { padding-right: 16px; cursor: pointer; }
 .plan-block.done .plan-block-title { text-decoration: line-through; }
 .plan-block-time { flex: none; font-family: var(--mono); font-size: 11px; line-height: 14px; white-space: nowrap; }
 .plan-block.short { flex-direction: row; align-items: center; justify-content: space-between; gap: 8px; }
+
+/* A plan's task of a few minutes. Its height is CHIP_PX in lib/dayGrid.ts. */
+.plan-chip { position: absolute; right: 4px; width: calc(var(--chip-strip) - 4px); height: 24px; pointer-events: auto; }
+.plan-chip-main {
+  display: flex; align-items: center; gap: 5px; width: 100%; height: 100%; padding: 0 8px 0 24px; overflow: hidden;
+  border: 1px solid var(--a-tint); border-radius: 999px; background: var(--surface); color: var(--a-ink); text-align: left; cursor: pointer;
+}
+.plan-chip-main > svg { flex: none; color: var(--a); }
+.plan-chip-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 600; }
+.plan-chip-time { flex: none; font-family: var(--mono); font-size: 11px; color: var(--muted); }
+/* 32px around a circle of 16px, whose left edge is 4px from the chip's. */
+.plan-chip-check {
+  position: absolute; left: -4px; top: -4px; width: 32px; height: 32px; padding: 0; display: flex; align-items: center;
+  justify-content: center; border: 0; border-radius: 999px; background: none; cursor: pointer;
+}
+.plan-chip-check .check { width: 16px; height: 16px; border-color: var(--a); }
+.plan-chip.done .plan-chip-main { background: var(--a-soft); color: var(--muted); }
+.plan-chip.done .plan-chip-title { text-decoration: line-through; }
+.plan-chip.selected .plan-chip-main { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.plan-chip :focus-visible { outline-offset: -2px; }
 
 /* A meeting's name and time: beside its block, or in a sheet on a phone. */
 .meeting-info { display: flex; flex-direction: column; gap: 6px; overflow-wrap: anywhere; }
@@ -939,6 +961,7 @@ button.overdue-bar { padding-right: 16px; cursor: pointer; }
   .area-header { gap: 12px; }
 
   .day-grid-scroll { height: max(360px, calc(100dvh - 365px)); padding-right: 8px; }
+  .day-grid-blocks { --chip-strip: 46%; }
 
   /* A finger needs 44px. */
   .detail .switch button, .detail .estimate-chips .chip, .time-card .btn { min-height: 44px; }
