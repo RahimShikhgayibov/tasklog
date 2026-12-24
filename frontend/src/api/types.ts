@@ -38,6 +38,9 @@ export interface Task {
   plannedEnd: string | null;
   /** The block is fixed at its time. Changes only through the lock endpoints. */
   isPlanLocked: boolean;
+  /** The course or routine it was made by, and which time of the course it is. Not in tasks an older version kept. */
+  planId?: string | null;
+  planNumber?: number | null;
 }
 
 export interface CreateTaskInput {
@@ -138,6 +141,63 @@ export interface CreateAreaInput {
   color?: string;
   icon: AreaIconName;
 }
+
+/** Course = Kurs: ends after `length` times. Routine = Rutin: has no end. */
+export type PlanKind = "Course" | "Routine";
+export type PlanSchedule = "Daily" | "Weekdays" | "EveryNDays";
+export type PlanTimeMode = "Fixed" | "Anytime";
+/** What happens to a day that was missed: "Keç" or "Sabaha keçir". */
+export type PlanMiss = "Skip" | "MoveToNext";
+/** One square of a plan's strip, or one day; off = not a day of the plan. */
+export type PlanCell = "done" | "missed" | "today" | "upcoming" | "off";
+
+/** A course or a routine of an area. Dates are local days, "yyyy-MM-dd". */
+export interface Plan {
+  id: string;
+  areaId: string;
+  title: string;
+  kind: PlanKind;
+  schedule: PlanSchedule;
+  /** Monday = 1 … Sunday = 64, added up; only for Weekdays. */
+  weekdays: number | null;
+  /** Counted from startDate; only for EveryNDays. */
+  intervalDays: number | null;
+  timeMode: PlanTimeMode;
+  /** "HH:mm" */
+  fixedTime: string | null;
+  durationMinutes: number;
+  length: number | null;
+  startDate: string;
+  onMiss: PlanMiss;
+  status: "Active" | "Paused" | "Finished";
+  finishedAt: string | null;
+  stats: {
+    done: number;
+    missed: number;
+    /** Course only. */
+    remaining: number | null;
+    endDate: string | null;
+    /** Routine only. */
+    streak: number | null;
+    /** When today is not a plan day. */
+    nextDate: string | null;
+  };
+  /** Course: a square for each time, at most 60 around the current one. */
+  strip: PlanCell[] | null;
+  /** Routine: the last 14 calendar days. */
+  last14: PlanCell[] | null;
+  todayTaskId: string | null;
+  /** Only in GET /api/plans/{id}: every past day and today. */
+  days?: { date: string; status: PlanCell }[];
+  /** Only there: the days to come. */
+  upcoming?: string[];
+}
+
+/** For POST and PUT; PUT ignores the area and the kind. */
+export type SavePlanInput = Pick<
+  Plan,
+  "areaId" | "title" | "kind" | "schedule" | "weekdays" | "intervalDays" | "timeMode" | "fixedTime" | "durationMinutes" | "length" | "startDate" | "onMiss"
+>;
 
 export interface FieldChange {
   field: string;
