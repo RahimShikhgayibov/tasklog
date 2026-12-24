@@ -19,6 +19,7 @@ import type {
   Stats,
   Task,
   TaskCounts,
+  UpcomingPlan,
   UpdateTaskInput,
 } from "./types";
 
@@ -169,6 +170,8 @@ export const api = {
   plans: {
     /** All of them, or one area's. */
     list: (areaId?: string) => request<Plan[]>(`/plans${qs({ areaId })}`),
+    /** The next seven days, from tomorrow on. */
+    upcoming: () => request<UpcomingPlan[]>("/plans/upcoming"),
     /** With all its days. */
     get: (id: string) => request<Plan>(`/plans/${id}`),
     create: (input: SavePlanInput) => request<Plan>("/plans", { method: "POST", body: json(input) }),

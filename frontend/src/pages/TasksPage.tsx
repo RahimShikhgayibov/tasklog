@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
 import { useParams, useSearchParams } from "react-router";
 import type { TaskQuery } from "../api/client";
-import { useCalendarEvents, useCategories, usePlannerSettings, usePlanToday, useTaskMutations, useTasks } from "../api/hooks";
+import { useAreas, useCalendarEvents, useCategories, usePlannerSettings, usePlans, usePlanToday, useTaskMutations, useTasks } from "../api/hooks";
 import type { Category, Task } from "../api/types";
 import { BottomSheet } from "../components/BottomSheet";
 import { CalendarLost } from "../components/CalendarLost";
@@ -11,16 +11,20 @@ import { PlusIcon, RepeatIcon, SearchIcon } from "../components/Icons";
 import { ListChips } from "../components/ListChips";
 import { OverdueBar } from "../components/OverdueBar";
 import { PlanEmpty } from "../components/PlanEmpty";
+import { PlanLegend } from "../components/PlanLegend";
 import { QuickAdd } from "../components/QuickAdd";
 import { Segmented } from "../components/Segmented";
 import { TaskDetail } from "../components/TaskDetail";
 import { TaskRow } from "../components/TaskRow";
 import { UnplannedLine, UnplannedPanel } from "../components/UnplannedTasks";
+import { UpcomingPlans } from "../components/UpcomingPlans";
 import { formatDayHeading, formatLongDate, formatTime, todayPlanRange, todayRange, toDateKey } from "../lib/dates";
+import { planTaskArea } from "../lib/areas";
 import { blockLength, dropTimes, span } from "../lib/dayGrid";
 import { plannedMinutes } from "../lib/labels";
 import { meetingBlocks, meetingsView, readMeetings } from "../lib/meetings";
-import { emptyPlanSummary, groupToday, moveDue, todaySummary, type TodayGroups } from "../lib/today";
+import { planMeta } from "../lib/plans";
+import { emptyPlanSummary, groupToday, moveDue, ofToday, todaySummary, type TodayGroups } from "../lib/today";
 import { hidePlanEmpty, isPlanEmptyHidden, readTodayView, saveTodayView } from "../lib/todayView";
 import { todayQueries } from "../lib/todayCache";
 import { usePhone } from "../lib/usePhone";
@@ -54,6 +58,9 @@ export function TasksPage({ view }: { view: TaskView }) {
   const { data: categories = [] } = useCategories();
   const categoryById = useMemo(() => new Map(categories.map((c) => [c.id, c])), [categories]);
   const category = categoryId ? categoryById.get(categoryId) : undefined;
+  const { data: areas = [] } = useAreas();
+  const { data: plans = [] } = usePlans();
+  const areaOf = (t: Task) => planTaskArea(t, areas, plans);
 
   // Recomputed each render; cheap. Day boundaries are local, sent as UTC.
   const now = new Date();
@@ -207,6 +214,8 @@ export function TasksPage({ view }: { view: TaskView }) {
   const rowProps = (t: Task) => ({
     task: t,
     category: t.categoryId ? categoryById.get(t.categoryId) : undefined,
+    area: areaOf(t),
+    plan: planMeta(t, plans),
     selected: t.id === selectedId,
     overdue: isOverdue(t),
     onToday: view === "today",
@@ -301,6 +310,9 @@ export function TasksPage({ view }: { view: TaskView }) {
             </div>
           ) : null}
 
+          {/* Not tasks: a search or a filter would not go through them. */}
+          {view === "upcoming" && filter === "all" && !searchText && !search && !tag ? <UpcomingPlans /> : null}
+
           {today ? <OverdueBar tasks={today.overdue} onMove={moveOverdue} onOpen={(t) => select(t.id)} /> : null}
 
           {loading ? <TaskListSkeleton /> : null}
@@ -322,6 +334,8 @@ export function TasksPage({ view }: { view: TaskView }) {
 
           {showPlan && !loading && !main.error && lost ? <CalendarLost since={lost.since} /> : null}
 
+          {today && showPlan && !loading && !main.error ? <PlanLegend tasks={ofToday(today, now)} areaOf={areaOf} /> : null}
+
           {loading ? null : today && showPlan ? (
             main.error ? null : (
               <DayGrid
@@ -329,8 +343,10 @@ export function TasksPage({ view }: { view: TaskView }) {
                 meetings={meetings}
                 meetingsOld={lost !== null}
                 categoryById={categoryById}
+                areaOf={areaOf}
                 selectedId={selectedId}
                 onSelect={(id) => select(id === selectedId ? null : id)}
+                onToggle={toggle}
                 drag={drag}
                 canDrag={canDrag}
               >

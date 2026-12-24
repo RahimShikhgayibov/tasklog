@@ -435,7 +435,8 @@ button.overdue-bar { padding-right: 16px; cursor: pointer; }
 }
 /* Covers the hour next to it. */
 .now-time { right: calc(100% + 6px); top: -8px; padding: 0 4px; background: var(--surface); color: var(--now); font-weight: 600; }
-.day-grid-blocks { position: absolute; z-index: 2; inset: 0 0 0 68px; pointer-events: none; }
+/* The chips' strip is a third of the width, without its 4px at both sides. */
+.day-grid-blocks { --chip-strip: 34%; --chip-room: calc(var(--chip-strip) + 4px); position: absolute; z-index: 2; inset: 0 0 0 68px; pointer-events: none; }
 .plan-block {
   position: absolute; display: flex; flex-direction: column; justify-content: center; gap: 1px; padding: 0 10px; overflow: hidden;
   border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); text-align: left;
@@ -446,6 +447,7 @@ button.overdue-bar { padding-right: 16px; cursor: pointer; }
 .plan-block.personal { background: var(--personal-bg); color: var(--personal-ink); border-color: var(--personal-line); }
 .plan-block.meeting { background: var(--meeting-bg); color: var(--meeting-ink); border-color: var(--meeting-line); }
 .plan-block.meeting.old { border-style: dashed; opacity: 0.75; }
+.plan-block.area { background: var(--a-soft); color: var(--a-ink); border-color: var(--a-tint); }
 .plan-block.done { background: var(--surface-muted); color: var(--muted); }
 /* 2px, without moving the text. */
 .plan-block.selected { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
@@ -458,6 +460,39 @@ button.overdue-bar { padding-right: 16px; cursor: pointer; }
 .plan-block.done .plan-block-title { text-decoration: line-through; }
 .plan-block-time { flex: none; font-family: var(--mono); font-size: 11px; line-height: 14px; white-space: nowrap; }
 .plan-block.short { flex-direction: row; align-items: center; justify-content: space-between; gap: 8px; }
+
+/* A plan's task of a few minutes. Its height is CHIP_PX in lib/dayGrid.ts. */
+.plan-chip { position: absolute; right: 4px; width: calc(var(--chip-strip) - 4px); height: 24px; pointer-events: auto; }
+.plan-chip-main {
+  display: flex; align-items: center; gap: 5px; width: 100%; height: 100%; padding: 0 8px 0 24px; overflow: hidden;
+  border: 1px solid var(--a-tint); border-radius: 999px; background: var(--surface); color: var(--a-ink); text-align: left; cursor: pointer;
+}
+.plan-chip-main > svg { flex: none; color: var(--a); }
+.plan-chip-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 600; }
+.plan-chip-time { flex: none; font-family: var(--mono); font-size: 11px; color: var(--muted); }
+/* 32px around a circle of 16px, whose left edge is 4px from the chip's. */
+.plan-chip-check {
+  position: absolute; left: -4px; top: -4px; width: 32px; height: 32px; padding: 0; display: flex; align-items: center;
+  justify-content: center; border: 0; border-radius: 999px; background: none; cursor: pointer;
+}
+.plan-chip-check .check { width: 16px; height: 16px; border-color: var(--a); }
+.plan-chip.done .plan-chip-main { background: var(--a-soft); color: var(--muted); }
+.plan-chip.done .plan-chip-title { text-decoration: line-through; }
+.plan-chip.selected .plan-chip-main { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.plan-chip :focus-visible { outline-offset: -2px; }
+
+/* Phone: the early morning in one line. */
+.morning-pill {
+  display: flex; align-items: center; gap: 6px; min-height: 28px; margin: 0 0 14px 68px; padding: 0 10px; border: 0; border-radius: 999px;
+  background: var(--surface-muted); color: var(--muted); font-size: 12px; text-align: left; cursor: pointer;
+}
+.morning-pill > svg { flex: none; transition: transform 0.15s; }
+.morning-pill[aria-expanded="true"] > svg { transform: rotate(90deg); }
+.grid-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12px; color: var(--muted); }
+.grid-legend > span { display: inline-flex; align-items: center; gap: 6px; }
+.legend-own, .legend-plan { width: 22px; height: 12px; }
+.legend-own { border: 1px solid var(--focus-line); border-radius: 4px; background: var(--focus-bg); }
+.legend-plan { border: 1px solid var(--a-tint, var(--line)); border-radius: 999px; background: var(--surface); }
 
 /* A meeting's name and time: beside its block, or in a sheet on a phone. */
 .meeting-info { display: flex; flex-direction: column; gap: 6px; overflow-wrap: anywhere; }
@@ -518,6 +553,16 @@ button.overdue-bar { padding-right: 16px; cursor: pointer; }
   background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); cursor: pointer;
 }
 .unplanned-line svg { flex: none; color: var(--muted); }
+/* "Gələcək": the days to come of the plans. */
+.upcoming-plans > svg { transition: transform 0.15s; }
+.upcoming-plans[aria-expanded="true"] > svg { transform: rotate(90deg); }
+.upcoming-row { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 16px; color: var(--ink); text-decoration: none; }
+.upcoming-row + .upcoming-row { border-top: 1px solid var(--line-soft); }
+.upcoming-row:hover { background: var(--surface-muted); }
+.upcoming-row:focus-visible { outline-offset: -2px; border-radius: 8px; }
+.upcoming-time { flex: none; width: 40px; font-family: var(--mono); font-size: 12px; color: var(--muted); }
+.upcoming-title { flex: 1; min-width: 0; font-size: 14px; overflow-wrap: anywhere; }
+.upcoming-meta { flex: none; font-size: 12px; color: var(--muted); }
 .sheet .unplanned-group + .unplanned-group { margin-top: 18px; }
 .sheet .unplanned-group li { padding-bottom: 8px; border-bottom: 1px solid var(--line-soft); }
 .unplanned-open { flex: 1; min-width: 0; min-height: 44px; padding: 4px 0; border: 0; background: none; text-align: left; cursor: pointer; }
@@ -538,6 +583,7 @@ button.overdue-bar { padding-right: 16px; cursor: pointer; }
 }
 .time-card > svg { flex: none; }
 .time-card-text { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; }
+.time-card-change { padding: 0; border: 0; background: none; font-size: 13px; font-weight: 500; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 .time-card-range { font-family: var(--mono); font-weight: 600; white-space: nowrap; }
 .subtask-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .subtask { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 40px; }
@@ -560,7 +606,7 @@ button.overdue-bar { padding-right: 16px; cursor: pointer; }
   text-decoration: none;
 }
 .back-link { align-self: flex-start; gap: 4px; margin: -8px 0 -12px -4px; }
-.nav-area-icon { display: flex; color: var(--a); }
+.nav-area-icon, .area-mark { display: flex; flex: none; color: var(--a); }
 .nav-add-area { min-height: 40px; font-size: 13px; }
 .icon-row { display: flex; flex-wrap: wrap; gap: 4px; }
 .icon-choice {
@@ -939,9 +985,10 @@ button.overdue-bar { padding-right: 16px; cursor: pointer; }
   .area-header { gap: 12px; }
 
   .day-grid-scroll { height: max(360px, calc(100dvh - 365px)); padding-right: 8px; }
+  .day-grid-blocks { --chip-strip: 46%; }
 
   /* A finger needs 44px. */
-  .detail .switch button, .detail .estimate-chips .chip, .time-card .btn { min-height: 44px; }
+  .detail .switch button, .detail .estimate-chips .chip, .time-card .btn, .time-card-change, .time-card .input { min-height: 44px; }
   .detail .switch button { padding: 0 6px; }
 
   /* Task row: the title on its own line, everything else under it. */

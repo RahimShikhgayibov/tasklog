@@ -17,6 +17,8 @@ public static class PlanEndpoints
     public const int MaxDuration = 240;
     public const int MaxLength = 365;
     public const int MaxStartInDays = 60;
+    public const int MaxUpcomingDays = 14;
+    private const int DefaultUpcomingDays = 7;
     private const int AllWeekdays = 127;
 
     public static RouteGroupBuilder MapPlanEndpoints(this RouteGroupBuilder api)
@@ -24,6 +26,7 @@ public static class PlanEndpoints
         var plans = api.MapGroup("/plans").WithTags("Plans");
 
         plans.MapGet("/", List);
+        plans.MapGet("/upcoming", Upcoming);
         plans.MapGet("/{id:guid}", Get);
         plans.MapPost("/", Create);
         plans.MapPut("/{id:guid}", Update);
@@ -44,6 +47,24 @@ public static class PlanEndpoints
             .ToListAsync(ct);
         var today = days.Today;
         return Results.Ok(plans.Select(p => p.ToDto(today, telegram.TimeZone)));
+    }
+
+    /// <summary>What the active plans will bring from tomorrow on: a forecast, nothing is made. Without an hour: last in its day.</summary>
+    private static async Task<IResult> Upcoming(int? days, AppDbContext db, PlanDays planDays, CancellationToken ct)
+    {
+        var count = days ?? DefaultUpcomingDays;
+        var validation = new Validation()
+            .Require(count is >= 1 and <= MaxUpcomingDays, "days", $"Gün sayı 1–{MaxUpcomingDays} olmalıdır.");
+        if (!validation.IsValid) return validation.ToResult();
+
+        var plans = await db.Plans.AsNoTracking().Include(p => p.Days)
+            .Where(p => p.Status == PlanStatus.Active)
+            .OrderBy(p => p.CreatedAt).ThenBy(p => p.Id)
+            .ToListAsync(ct);
+        var today = planDays.Today;
+        return Results.Ok(plans
+            .SelectMany(p => p.ToUpcoming(today, count))
+            .OrderBy(u => u.Date).ThenBy(u => u.Time is null).ThenBy(u => u.Time, StringComparer.Ordinal));
     }
 
     private static async Task<IResult> Get(Guid id, AppDbContext db, PlanDays days, TelegramSettings telegram, CancellationToken ct)

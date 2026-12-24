@@ -87,9 +87,23 @@ export function groupToday(tasks: Task[], now = new Date()): TodayGroups {
   };
 }
 
-/** "11 iş · 5 saat 30 dəq planlı · 2 tamamlandı". Overdue tasks are not in the first number. */
-export function todaySummary({ planned, unplanned, done }: TodayGroups, now = new Date()): string {
-  const count = planned.filter((t) => !isFromEarlierDay(t, now)).length + unplanned.length + done.length;
+/** The day's own tasks, done ones too. Without what is left of earlier days. */
+export const ofToday = ({ planned, unplanned, done }: TodayGroups, now = new Date()): Task[] => [
+  ...planned.filter((t) => !isFromEarlierDay(t, now)),
+  ...unplanned,
+  ...done,
+];
+
+/**
+ * "11 iş · 5 saat 30 dəq planlı · 2 tamamlandı", or with tasks of courses and
+ * routines "20 iş · 9-u planlardan · 5 tamamlandı". Overdue tasks are not in the first number.
+ */
+export function todaySummary(groups: TodayGroups, now = new Date()): string {
+  const { planned, done } = groups;
+  const tasks = ofToday(groups, now);
+  const count = tasks.length;
+  const fromPlans = tasks.filter((t) => t.planId).length;
+  if (fromPlans > 0) return `${count} iş · ${fromPlans}-${ofThem(fromPlans)} planlardan · ${done.length} tamamlandı`;
   const minutes = planned.reduce(
     (sum, t) => sum + differenceInMinutes(new Date(t.plannedEnd!), new Date(t.plannedStart!)),
     0,

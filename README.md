@@ -252,6 +252,12 @@ Bütün rəqəmlər `Planner` konfiqurasiya bölməsindən dəyişdirilə bilər
 
 Vebdə: "Bu gün" iki görünüşdədir, **Siyahı** və **Plan** (saat cədvəli; seçim cihazda yadda qalır). Planın yanında (telefonda üstündəki sətirdə) plansız işlər durur. Detal panelində **Növ**, **Təxmini müddət** və **Vaxt** (blokun saatı, kilid və ya "Plana qoy"); siyahıda növ ikonu (hədəf = dərin fokus, ildırım = vacib iş), müddət və planın saatı.
 
+**Plan işləri cədvəldə:** kurs və rutinlərin 15 dəqiqə və daha uzun işi sahəsinin rəngində blokdur, daha qısası sağdakı zolaqda **chip** (dairəsi işi birbaşa tamamlayır). Chip ilə yanaşı düşən blok daralır. Telefonda saat 09:00-dan sonra səhərin bitmiş hissəsi bir sətrə yığılır.
+
+**Saatı dəyiş** (detal panelində, "Vaxt" kartında): bloku olan istənilən işin bu günkü başlama saatını dəyişir, uzunluq qalır, blok kilidlənir. Telefonda və chip-lər üçün saatı dəyişməyin yolu budur.
+
+"Gələcək"in yuxarısındakı **Planlardan** bölməsi növbəti 7 günün plan işlərini proqnoz kimi göstərir: onlar hələ tapşırıq deyil.
+
 **Sürüşdürmə** (yalnız desktop, siçan və ya touchpad): plansız işin kartını cədvələ, mövcud bloku isə başqa saata sürüşdürmək olur. Bu vaxt cədvəl 07:00–23:00 aralığını göstərir. Buraxılan blok **avtomatik kilidlənir**, addım 5 dəqiqədir (37 dəqiqəlik işin bloku 40 dəqiqə olur). Görüşün və ya başqa blokun üstünə qoymaq olar (görüş üçün xəbərdarlıq görünür). `Esc` ləğv edir. "Bu gün" `Telegram__TimeZone` ilə hesablanır.
 
 Məşğul vaxt Google Calendar-dan gəlir (`IBusySource`). Calendar qoşulmayıbsa, heç nə məşğul sayılmır.
@@ -276,6 +282,7 @@ Məşğul vaxt Google Calendar-dan gəlir (`IBusySource`). Calendar qoşulmayıb
 | GET / POST / PUT / DELETE | `/api/categories[/{id}]` | kateqoriyalar (sahə olanı silmək 409) |
 | GET / POST / DELETE | `/api/areas[/{id}]` | sahələr; POST: `{categoryId, icon}` və ya `{name, color, icon}` |
 | GET / POST / PUT / DELETE | `/api/plans[/{id}]` | kurs və rutinlər; siyahıda `?areaId=`, tək planda bütün günləri də |
+| GET | `/api/plans/upcoming?days=7` | sabahdan başlayaraq aktiv planların proqnozu (1–14 gün); tapşırıq yaratmır |
 | POST | `/api/plans/{id}/pause` · `/resume` · `/finish` | fasilə ver / davam et / bitir |
 | GET | `/api/activity?taskId=&action=&cursor=&limit=` | tarixçə (cursor pagination) |
 | GET | `/api/activity/summary?from=&to=` · `/api/activity/export` | gün xülasəsi · CSV |

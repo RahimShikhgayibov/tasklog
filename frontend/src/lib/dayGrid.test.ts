@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  blockAt,
   blockLength,
   blockLook,
   dropLabel,
@@ -7,7 +8,9 @@ import {
   dropTimes,
   edgeScroll,
   gridHours,
+  isChip,
   layoutBlocks,
+  layoutChips,
   px,
   startAt,
 } from "./dayGrid";
@@ -28,9 +31,110 @@ describe("gridHours", () => {
     expect(gridHours([block("a", [7, 45], [8, 15]), block("b", [19, 30], [20, 30])])).toEqual({ first: 7, last: 21 });
   });
 
+  it("counts a chip like any block", () => {
+    expect(gridHours([planTask("a", [23, 30], [23, 35])])).toEqual({ first: 9, last: 24 });
+    expect(gridHours([planTask("a", [7, 55], [8, 0])])).toEqual({ first: 7, last: 20 });
+  });
+
   it("stops at midnight for a block that runs over it", () => {
     const late = testTask("a", { plannedStart: at(23, 30), plannedEnd: at(0, 30, 23) });
     expect(gridHours([late]).last).toBe(24);
+  });
+});
+
+const planTask = (id: string, from: [number, number], to: [number, number]) => ({ ...block(id, from, to), planId: "p1" });
+
+describe("isChip", () => {
+  it("a plan's task of up to 10 minutes; from 15 on it is a block", () => {
+    expect(isChip(planTask("a", [8, 0], [8, 5]))).toBe(true);
+    expect(isChip(planTask("a", [8, 0], [8, 10]))).toBe(true);
+    expect(isChip(planTask("a", [8, 0], [8, 15]))).toBe(false);
+    expect(isChip(planTask("a", [8, 0], [8, 30]))).toBe(false);
+  });
+
+  it("the block's length counts, not the estimate", () => {
+    expect(isChip({ ...planTask("a", [8, 0], [8, 30]), estimateMinutes: 5 })).toBe(false);
+    expect(isChip({ ...planTask("a", [8, 0], [8, 5]), estimateMinutes: 30 })).toBe(true);
+  });
+
+  it("never an own task, or a plan's task without a block", () => {
+    expect(isChip(block("a", [8, 0], [8, 5]))).toBe(false);
+    expect(isChip(testTask("a", { planId: "p1", estimateMinutes: 5 }))).toBe(false);
+  });
+});
+
+describe("layoutChips", () => {
+  const tops = (...chips: ReturnType<typeof block>[]) => layoutChips(chips, 9).map((c) => [c.task.id, c.top]);
+
+  it("each at its start", () => {
+    expect(tops(planTask("b", [12, 0], [12, 5]), planTask("a", [9, 30], [9, 40]))).toEqual([["a", 40], ["b", 240]]);
+  });
+
+  it("closer than 24px: under the one before, and so on down", () => {
+    // 5 minutes are 6.7px.
+    expect(tops(planTask("a", [9, 0], [9, 5]), planTask("b", [9, 5], [9, 10]), planTask("c", [9, 30], [9, 35]))).toEqual([
+      ["a", 0],
+      ["b", 26],
+      ["c", 52], // its own place is 40, 14px under b
+    ]);
+  });
+
+  it("exactly 24px is far enough", () => {
+    expect(tops(planTask("a", [9, 0], [9, 5]), planTask("b", [9, 18], [9, 23]))).toEqual([["a", 0], ["b", 24]]);
+  });
+
+  it("at the same time: the older first, also after it is completed", () => {
+    const old = { ...planTask("z", [9, 0], [9, 5]), createdAt: at(7) };
+    const young = { ...planTask("a", [9, 0], [9, 5]), createdAt: at(8) };
+    const order = [["z", 0], ["a", 26]];
+    expect(tops(old, young)).toEqual(order);
+    expect(tops(young, { ...old, isCompleted: true })).toEqual(order);
+  });
+});
+
+describe("blockAt", () => {
+  const day = new Date(at(9));
+
+  it("another start, the same length", () => {
+    expect(blockAt(planTask("a", [8, 0], [8, 5]), "14:20", day)).toEqual({ start: at(14, 20), end: at(14, 25) });
+    expect(blockAt(block("a", [10, 0], [11, 30]), "07:00", day)).toEqual({ start: at(7), end: at(8, 30) });
+  });
+
+  it("a minute between two steps is rounded, and stays in the day", () => {
+    expect(blockAt(block("a", [10, 0], [10, 30]), "14:23", day).start).toBe(at(14, 25));
+    expect(blockAt(block("a", [10, 0], [10, 5]), "23:59", day)).toEqual({ start: at(23, 55), end: at(0, 0, 23) });
+  });
+});
+
+describe("blocks beside chips", () => {
+  const narrow = (blocks: ReturnType<typeof block>[], ...chips: ReturnType<typeof block>[]) =>
+    layoutBlocks(blocks, 9, layoutChips(chips, 9)).filter((b) => b.narrow).map((b) => b.task.id);
+  const noon = planTask("chip", [12, 0], [12, 5]); // 24px: until 12:18
+
+  it("only the block beside the chip gets narrower", () => {
+    const blocks = [block("before", [11, 0], [12, 0]), block("beside", [12, 0], [13, 0]), block("after", [13, 0], [14, 0])];
+    expect(narrow(blocks, noon)).toEqual(["beside"]);
+    expect(narrow(blocks)).toEqual([]);
+  });
+
+  it("the chip's 24px count, not its minutes", () => {
+    expect(narrow([block("a", [12, 15], [13, 0])], noon)).toEqual(["a"]);
+    expect(narrow([block("a", [12, 20], [13, 0])], noon)).toEqual([]);
+  });
+
+  it("where a pushed chip is drawn counts", () => {
+    const pushed = planTask("second", [12, 5], [12, 10]); // drawn from 26px under noon's to 12:37
+    expect(narrow([block("a", [12, 30], [13, 0])], noon)).toEqual([]);
+    expect(narrow([block("a", [12, 30], [13, 0])], noon, pushed)).toEqual(["a"]);
+  });
+
+  it("columns go on within the narrower width, for the whole group", () => {
+    const placed = layoutBlocks([block("a", [11, 0], [11, 45]), block("b", [11, 30], [13, 0]), block("c", [14, 0], [15, 0])], 9, layoutChips([noon], 9));
+    expect(placed.map((b) => [b.task.id, b.column, b.columns, b.narrow])).toEqual([
+      ["a", 0, 2, true], // not beside the chip, but it shares the width with b
+      ["b", 1, 2, true],
+      ["c", 0, 1, false],
+    ]);
   });
 });
 

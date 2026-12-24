@@ -27,6 +27,8 @@ export const keys = {
   /** One area's, or everybody's. */
   planList: (areaId = "all") => ["plans", areaId] as const,
   plan: (id: string) => ["plans", "one", id] as const,
+  /** Under "plans": loaded again after every change of a plan. */
+  upcomingPlans: ["plans", "upcoming"] as const,
   activity: ["activity"] as const,
   journal: ["journal"] as const,
   stats: ["stats"] as const,
@@ -277,6 +279,9 @@ export const usePlans = (areaId?: string) =>
 /** One plan with all its days. */
 export const usePlan = (id: string | undefined) =>
   useQuery({ queryKey: keys.plan(id ?? ""), queryFn: () => api.plans.get(id!), enabled: !!id });
+
+/** What the plans will bring in the next seven days. */
+export const useUpcomingPlans = () => useQuery({ queryKey: keys.upcomingPlans, queryFn: api.plans.upcoming });
 
 /** A plan's changes wait in the queue of the task writes: they make, change and take away tasks. */
 export function planWriteOptions(qc: QueryClient) {

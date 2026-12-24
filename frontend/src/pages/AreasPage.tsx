@@ -8,7 +8,7 @@ import { ChartIcon, ChevronRightIcon, FlameIcon } from "../components/Icons";
 import { PlanProgress } from "../components/PlanCells";
 import { areaCount, areasSummary, areaTone, type DoneOfTotal } from "../lib/areas";
 import { formatLongDate } from "../lib/dates";
-import { progressText, routinesText } from "../lib/plans";
+import { plansToday, progressText, routinesText } from "../lib/plans";
 import { usePhone } from "../lib/usePhone";
 
 export function AreasPage() {
@@ -18,7 +18,7 @@ export function AreasPage() {
   const { data: counts } = useTaskCounts(now);
   const { data: plans = [] } = usePlans();
   const list = areas.data ?? [];
-  const summary = areasSummary(list.map((a) => areaCount(a, counts)));
+  const summary = areasSummary(list.map((a) => areaCount(a, counts)), plansToday(plans));
 
   return (
     <div className="page">

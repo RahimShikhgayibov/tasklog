@@ -107,6 +107,15 @@ describe("todaySummary", () => {
     ).toBe("5 iş · 5 saat 30 dəq planlı · 2 tamamlandı");
   });
 
+  it("with tasks from plans: how many of them, instead of the hours", () => {
+    const fromPlan = (id: string, over: Partial<Task> = {}) => task(id, { planId: "p1", ...over });
+    expect(summary(task("a", block(22, 10, 0, 90)), fromPlan("b", block(22, 12, 0, 5)), fromPlan("c"), fromPlan("d", done), task("e", done))).toBe(
+      "5 iş · 3-ü planlardan · 2 tamamlandı",
+    );
+    // One of an earlier day is not in the number.
+    expect(summary(task("a", block(22, 10, 0, 90)), fromPlan("old", { dueAt: at(21, 12) }))).toBe("1 iş · 1 saat 30 dəq planlı · 0 tamamlandı");
+  });
+
   it("leaves the plan out when there is none", () => {
     expect(summary(task("a"), task("b", done))).toBe("2 iş · 1 tamamlandı");
     expect(summary()).toBe("0 iş · 0 tamamlandı");
