@@ -4,7 +4,7 @@ import type { Category, Task } from "../api/types";
 // The geometry of the "Plan" view, as pure functions. Times are the browser's local time.
 
 export const HOUR_PX = 80;
-/** A shorter block is drawn as one of this length, so its title can be read. */
+/** A shorter block is drawn as one of this length, so its title can be read; a plan's task becomes a chip. */
 const MIN_BLOCK_MINUTES = 15;
 const DAY_MINUTES = 24 * 60;
 
@@ -31,6 +31,39 @@ export function gridHours(planned: Timed[], dragging = false): { first: number; 
   };
 }
 
+/** A course's or a routine's task too short for a block. Without a block at all it is neither: it stays in "Plansız". */
+export const isChip = (t: Task): boolean =>
+  !!t.planId &&
+  !!t.plannedStart &&
+  !!t.plannedEnd &&
+  differenceInMinutes(new Date(t.plannedEnd), new Date(t.plannedStart)) < MIN_BLOCK_MINUTES;
+
+/** As in styles.css (.plan-chip). */
+const CHIP_PX = 24;
+/** From one chip to the next, when they would touch. */
+const CHIP_STEP_PX = 26;
+
+export interface PlacedChip {
+  task: Task;
+  /** From the top of the grid, px. */
+  top: number;
+}
+
+/** The chips in their strip at the right: each at its start, or right under the one it would touch. */
+export function layoutChips(chips: Task[], firstHour: number): PlacedChip[] {
+  const placed: PlacedChip[] = [];
+  // Completing a task must not move its chip, hence not the order of the list.
+  const inOrder = [...chips].sort(
+    (a, b) => span(a).start - span(b).start || a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id),
+  );
+  for (const task of inOrder) {
+    const top = px(span(task).start - firstHour * 60);
+    const above = placed.at(-1);
+    placed.push({ task, top: above && top < above.top + CHIP_PX ? above.top + CHIP_STEP_PX : top });
+  }
+  return placed;
+}
+
 export interface PlacedBlock<T extends Timed = Task> {
   /** What was placed: a task, or a meeting. */
   task: T;
@@ -40,10 +73,16 @@ export interface PlacedBlock<T extends Timed = Task> {
   /** Overlapping blocks share the width: this one's place, out of `columns`. */
   column: number;
   columns: number;
+  /** Beside a chip: the columns leave the chips' strip free. */
+  narrow: boolean;
 }
 
-/** Where each block goes, in order of start. `firstHour` is the top of the grid. */
-export function layoutBlocks<T extends Timed>(planned: T[], firstHour: number): PlacedBlock<T>[] {
+/**
+ * Where each block goes, in order of start. `firstHour` is the top of the grid.
+ * A block beside a chip gets narrower, together with those it shares the width
+ * with: with one of them at full width, their columns would cover each other.
+ */
+export function layoutBlocks<T extends Timed>(planned: T[], firstHour: number, chips: PlacedChip[] = []): PlacedBlock<T>[] {
   const items = planned
     .map((task) => {
       const { start, end } = span(task);
@@ -64,10 +103,14 @@ export function layoutBlocks<T extends Timed>(planned: T[], firstHour: number): 
     const column = free === -1 ? columnEnds.length : free;
     columnEnds[column] = end;
 
-    const block = { task, top: px(start - firstHour * 60), height: px(end - start), column, columns: 0 };
+    const top = px(start - firstHour * 60);
+    const height = px(end - start);
+    const besideChip = chips.some((c) => top < c.top + CHIP_PX && c.top < top + height);
+    const block = { task, top, height, column, columns: 0, narrow: besideChip };
     placed.push(block);
     group.push(block);
-    for (const b of group) b.columns = columnEnds.length;
+    const narrow = group.some((b) => b.narrow);
+    for (const b of group) Object.assign(b, { columns: columnEnds.length, narrow });
   }
 
   return placed;
