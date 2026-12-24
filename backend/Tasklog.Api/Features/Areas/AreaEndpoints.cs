@@ -26,6 +26,8 @@ public static class AreaEndpoints
         {
             var area = await db.Areas.FindAsync(new object[] { id }, ct);
             if (area is null) return Results.NotFound();
+            if (await db.Plans.AnyAsync(p => p.AreaId == id, ct))
+                return Problems.Conflict("Bu sahədə planlar var. Əvvəl planları sil.");
 
             db.Areas.Remove(area);
             await db.SaveChangesAsync(ct);

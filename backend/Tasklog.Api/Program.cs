@@ -194,6 +194,7 @@ api.MapTaskEndpoints();
 api.MapPlannerEndpoints();
 api.MapCategoryEndpoints();
 api.MapAreaEndpoints();
+api.MapPlanEndpoints();
 api.MapActivityEndpoints();
 api.MapJournalEndpoints();
 api.MapStatsEndpoints();
