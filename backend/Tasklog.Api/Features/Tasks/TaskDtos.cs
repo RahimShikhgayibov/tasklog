@@ -24,7 +24,9 @@ public sealed record TaskDto(
     int? EstimateMinutes,
     DateTime? PlannedStart,
     DateTime? PlannedEnd,
-    bool IsPlanLocked);
+    bool IsPlanLocked,
+    Guid? PlanId,
+    int? PlanNumber);
 
 public sealed record CreateTaskRequest(
     string Title,
@@ -98,7 +100,9 @@ public static class TaskMapping
         t.EstimateMinutes,
         t.PlannedStart,
         t.PlannedEnd,
-        t.IsPlanLocked);
+        t.IsPlanLocked,
+        t.PlanId,
+        t.PlanNumber);
 
     /// <summary>" #backend " → "backend"; drops empties and duplicates (case-insensitive).</summary>
     public static List<string> NormalizeTags(IEnumerable<string>? tags) =>

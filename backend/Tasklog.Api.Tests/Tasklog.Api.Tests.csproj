@@ -30,6 +30,7 @@
   <!-- The quick-add cases shared with the frontend's Vitest tests. -->
   <ItemGroup>
     <None Include="..\..\shared\quick-add-cases.json" Link="quick-add-cases.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\shared\plan-schedule-cases.json" Link="plan-schedule-cases.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

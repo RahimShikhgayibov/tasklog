@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Tasklog.Api.Data;
 using Tasklog.Api.Domain;
 using Tasklog.Api.Features.Planner;
+using Tasklog.Api.Features.Plans;
 
 namespace Tasklog.Api.Features.Telegram;
 
@@ -118,6 +119,9 @@ public sealed class BotScheduler(
             var lastSent = kind == BotMessageKind.MorningBrief ? state.LastMorningBriefOn : state.LastEveningSummaryOn;
             if (lastSent == today) return;
 
+            // Nobody may have opened the site yet today: the plans' tasks belong in the message.
+            await scope.ServiceProvider.GetRequiredService<PlanDays>().TryEnsureTodayAsync();
+
             if (kind == BotMessageKind.MorningBrief)
             {
                 // Plan the day first, in the same scope (one database opening). A failed plan
@@ -132,7 +136,8 @@ public sealed class BotScheduler(
                 var agenda = await TodayAgenda.LoadAsync(db, now, Tz, ct);
                 var startOfToday = BotTexts.StartOfDayUtc(today, Tz);
                 var completedToday = await db.Tasks.CountAsync(t => t.IsCompleted && t.CompletedAt >= startOfToday, ct);
-                var (html, keyboard) = BotTexts.EveningSummary(today, completedToday, agenda.Tasks.Count);
+                var (html, keyboard) = BotTexts.EveningSummary(
+                    today, completedToday, agenda.Tasks.Count, agenda.Tasks.Count(t => t.PlanId is not null));
                 await telegram.SendMessageAsync(chatId, html, keyboard, ct);
                 state.LastEveningSummaryOn = today;
             }

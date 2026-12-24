@@ -2,9 +2,10 @@ import { useState, type FormEvent, type KeyboardEvent } from "react";
 import { Link } from "react-router";
 import { useActivity, useCategories, usePlannerSettings, useTask, useTaskMutations } from "../api/hooks";
 import type { Priority, Recurrence, Task, UpdateTaskInput } from "../api/types";
-import { formatTime, fromLocalInputValue, toLocalInputValue } from "../lib/dates";
+import { formatDue, formatTime, fromLocalInputValue, toLocalInputValue } from "../lib/dates";
 import { estimateChips } from "../lib/estimate";
 import { describeAction, describeChange, KINDS, plannedMinutes, PRIORITIES, RECURRENCES } from "../lib/labels";
+import { PLAN_TASK_STAYS } from "../lib/plans";
 import { isNoopPatch } from "../lib/taskCache";
 import { useOffWhileWaking } from "../lib/waking";
 import { KindIcon } from "./KindIcon";
@@ -187,25 +188,37 @@ function DetailForm({ task, onClose }: { task: Task; onClose: () => void }) {
             ))}
           </select>
 
-          <label htmlFor="detail-due">Son tarix</label>
-          <div className="row gap-8">
-            <input
-              id="detail-due"
-              type="datetime-local"
-              className="input grow"
-              value={due}
-              onChange={(e) => setDue(e.target.value)}
-              onBlur={() => save({ dueAt: fromLocalInputValue(due) })}
-            />
-            {task.dueAt ? (
-              <button type="button" className="icon-btn" aria-label="Son tarixi sil" onClick={() => {
-                  setDue("");
-                  save({ dueAt: null });
-                }}>
-                <CloseIcon size={16} />
-              </button>
-            ) : null}
-          </div>
+          {task.planId ? (
+            <>
+              <span className="field-name">Son tarix</span>
+              <div className="due-fixed">
+                <span>{task.dueAt ? formatDue(task.dueAt) : ""}</span>
+                <span className="muted small">{PLAN_TASK_STAYS}</span>
+              </div>
+            </>
+          ) : (
+            <>
+              <label htmlFor="detail-due">Son tarix</label>
+              <div className="row gap-8">
+                <input
+                  id="detail-due"
+                  type="datetime-local"
+                  className="input grow"
+                  value={due}
+                  onChange={(e) => setDue(e.target.value)}
+                  onBlur={() => save({ dueAt: fromLocalInputValue(due) })}
+                />
+                {task.dueAt ? (
+                  <button type="button" className="icon-btn" aria-label="Son tarixi sil" onClick={() => {
+                      setDue("");
+                      save({ dueAt: null });
+                    }}>
+                    <CloseIcon size={16} />
+                  </button>
+                ) : null}
+              </div>
+            </>
+          )}
 
           <label htmlFor="detail-category">Kateqoriya</label>
           <select

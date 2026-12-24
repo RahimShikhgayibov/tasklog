@@ -188,6 +188,16 @@ Sahə öz səhifəsi olan kateqoriyadır: adı və rəngi kateqoriyadan gəlir, 
 
 `1/5` kimi rəqəm: bu gün edilən / bu günün bütün işləri. Əvvəlki günlərdən qalan açıq işlər bura daxil deyil ("Bu gün" başlığındakı kimi).
 
+### Planlar: kurs və rutin
+Plan sahədəki təkrarlanan öhdəlikdir. **Kurs** müəyyən sayda dəfədən sonra bitir ("Dərman kursu", 30 gün), **rutin** bitmir ("Səhər su"). Hər plan günü bir tapşırıq yaranır və "Bu gün"ə özü düşür: sabit saatlı iş kilidli blokla, "gün ərzində" olan isə bloksuz (avtoplan ona boş vaxt tapır).
+
+- **Yalnız bu günün işi yaranır** (`Features/Plans/PlanDays.cs`). Dövri iş yoxdur: gün dəyişəndən sonra ilk sorğu (sayt, Telegram və ya səhər brifi) keçmiş günləri bağlayır və bu günün işini yaradır. Gün dəyişməyibsə, bazaya sorğu getmir. Server bir neçə gün yatıbsa, hər plan günü bir dəfə bağlanır.
+- **Buraxılan gün:** "Keç" seçilibsə, edilməmiş iş silinir və gün kursun bir dəfəsi sayılır; "Sabaha keçir" seçilibsə, eyni iş növbəti plan gününə keçir və kurs uzanır.
+- **Plan işi başqa günə əllə keçmir**, bunu yalnız "Buraxılanda" ayarı idarə edir: son tarixi başqa günə dəyişən sorğu 409 alır (eyni gün daxilində saat dəyişə bilər), botda belə işin **⏭️ Sabah** düyməsi yoxdur və **⏭️ Qalanları sabaha keçir** onu atlayır, saytda tarixi yalnız oxunur.
+- **Fasilə** günləri sayılmır. Planı silmək edilmiş işləri silmir, onlar adi iş kimi qalır. Planı olan sahəni ləğv etmək olmur.
+- Plan işləri avtoplanın gündəlik limitinə sayılmır, Google Calendar-a yazılmır, sistemin onları yaratması, silməsi və köçürməsi tarixçədə görünmür.
+- Günlərin sayılması serverdə (`PlanRules.cs`) və saytda (`lib/plans.ts`) eynidir; hər ikisi `shared/plan-schedule-cases.json` ilə yoxlanır.
+
 ### Vaxt zonaları
 
 - Bazada bütün tarixlər UTC-dir.
@@ -265,6 +275,8 @@ Məşğul vaxt Google Calendar-dan gəlir (`IBusySource`). Calendar qoşulmayıb
 | POST / PATCH / DELETE | `/api/tasks/{id}/subtasks[/{subId}]` | alt tapşırıqlar |
 | GET / POST / PUT / DELETE | `/api/categories[/{id}]` | kateqoriyalar (sahə olanı silmək 409) |
 | GET / POST / DELETE | `/api/areas[/{id}]` | sahələr; POST: `{categoryId, icon}` və ya `{name, color, icon}` |
+| GET / POST / PUT / DELETE | `/api/plans[/{id}]` | kurs və rutinlər; siyahıda `?areaId=`, tək planda bütün günləri də |
+| POST | `/api/plans/{id}/pause` · `/resume` · `/finish` | fasilə ver / davam et / bitir |
 | GET | `/api/activity?taskId=&action=&cursor=&limit=` | tarixçə (cursor pagination) |
 | GET | `/api/activity/summary?from=&to=` · `/api/activity/export` | gün xülasəsi · CSV |
 | GET / PUT | `/api/journal`, `/api/journal/{yyyy-MM-dd}` | gündəlik jurnal |
@@ -283,13 +295,14 @@ backend/Tasklog.Api/
   Domain/       entity-lər və enum-lar
   Data/         AppDbContext, ActivityLogInterceptor, DataSteps, connection string
   Common/       TimeZoneResolver, Validation
-  Features/     Auth, Tasks, Categories, Areas, Activity, Journal, Stats, Export, Telegram, Planner
+  Features/     Auth, Tasks, Categories, Areas, Plans, Activity, Journal, Stats, Export, Telegram, Planner
 backend/Tasklog.Api.Tests/   inteqrasiya + unit testlər
 frontend/src/
   api/          fetch client, tiplər, React Query hook-ları
   lib/          tarix formatları, etiketlər, quick-add parser
   components/   Sidebar, TaskRow, TaskDetail, QuickAdd, ikonlar
-  pages/        Login, Tasks, Areas, Area, Log, Stats
+  pages/        Login, Tasks, Areas, Area, FinishedPlans, Log, Stats
 shared/quick-add-cases.json   hər iki quick-add parser-in ortaq test halları
+shared/plan-schedule-cases.json   plan günlərinin ortaq test halları
 Dockerfile, render.yaml, docker-compose.yml, .github/workflows/ci.yml
 ```

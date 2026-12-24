@@ -9,10 +9,11 @@ import {
   type QueryKey,
 } from "@tanstack/react-query";
 import { todayRange } from "../lib/dates";
+import { updateCachedPlans, withAreaDone } from "../lib/plans";
 import { buildUpdateInput, updateCachedTask, withCompleted, withPatch, withSubTaskDone } from "../lib/taskCache";
 import { dueInTodaysPlan } from "../lib/today";
 import { api, type TaskQuery } from "./client";
-import type { ActivityAction, Area, CreateAreaInput, CreateTaskInput, PlannerSettings, SaveJournalInput, Task, UpdateTaskInput } from "./types";
+import type { ActivityAction, Area, CreateAreaInput, CreateTaskInput, Plan, PlannerSettings, SaveJournalInput, SavePlanInput, Task, TaskCounts, UpdateTaskInput } from "./types";
 
 export const keys = {
   auth: ["auth"] as const,
@@ -22,6 +23,10 @@ export const keys = {
   counts: ["tasks", "counts"] as const,
   categories: ["categories"] as const,
   areas: ["areas"] as const,
+  plans: ["plans"] as const,
+  /** One area's, or everybody's. */
+  planList: (areaId = "all") => ["plans", areaId] as const,
+  plan: (id: string) => ["plans", "one", id] as const,
   activity: ["activity"] as const,
   journal: ["journal"] as const,
   stats: ["stats"] as const,
@@ -33,7 +38,8 @@ export const keys = {
 // A task change never touches the category list or the journal entries, so
 // those are left alone (the category list is always on screen in the sidebar:
 // refreshing it cost one extra request per click).
-const AFTER_TASK_CHANGE: readonly QueryKey[] = [keys.tasks, keys.activity, keys.stats];
+const AFTER_TASK_CHANGE: readonly QueryKey[] = [keys.tasks, keys.plans, keys.activity, keys.stats];
+const AFTER_PLAN_CHANGE: readonly QueryKey[] = [...AFTER_TASK_CHANGE, keys.areas];
 const AFTER_CATEGORY_CHANGE: readonly QueryKey[] = [keys.categories, keys.areas, keys.tasks, keys.activity, keys.stats];
 const AFTER_AREA_CHANGE: readonly QueryKey[] = [keys.areas, keys.categories, keys.counts];
 
@@ -72,6 +78,17 @@ async function showNow(qc: QueryClient, id: string, change: (t: Task) => Task): 
   const snapshot = qc.getQueriesData<unknown>({ queryKey: keys.tasks });
   qc.setQueriesData<unknown>({ queryKey: keys.tasks }, (old: unknown) => updateCachedTask(old, id, change));
   return snapshot;
+}
+
+/** Completing or reopening also changes the task's plan and its area's count. */
+async function showDone(qc: QueryClient, id: string, isDone: boolean): Promise<Snapshot> {
+  await qc.cancelQueries({ queryKey: keys.plans });
+  const plans = qc.getQueriesData<unknown>({ queryKey: keys.plans });
+  const tasks = await showNow(qc, id, withCompleted(isDone, new Date().toISOString()));
+  const before = tasks.flatMap(([, data]) => (Array.isArray(data) ? (data as Task[]) : [])).find((t) => t.id === id);
+  if (before) qc.setQueriesData<TaskCounts>({ queryKey: keys.counts }, (old) => old && withAreaDone(old, before, isDone));
+  qc.setQueriesData<unknown>({ queryKey: keys.plans }, (old: unknown) => updateCachedPlans(old, id, isDone));
+  return [...tasks, ...plans];
 }
 
 function putBack(qc: QueryClient, snapshot: Snapshot | undefined) {
@@ -153,7 +170,6 @@ export const useCalendarEvents = (date: string, enabled: boolean) =>
 export function taskWriteOptions(qc: QueryClient) {
   const settle = () => (isLastTaskWrite(qc) ? refresh(qc, AFTER_TASK_CHANGE) : undefined);
   const undo = (_error: Error, _variables: unknown, snapshot: Snapshot | undefined) => putBack(qc, snapshot);
-  const now = () => new Date().toISOString();
 
   return {
     create: mutationOptions({
@@ -176,14 +192,14 @@ export function taskWriteOptions(qc: QueryClient) {
     complete: mutationOptions({
       ...TASK_WRITE,
       mutationFn: (id: string) => api.tasks.complete(id),
-      onMutate: (id) => showNow(qc, id, withCompleted(true, now())),
+      onMutate: (id) => showDone(qc, id, true),
       onError: undo,
       onSettled: settle,
     }),
     reopen: mutationOptions({
       ...TASK_WRITE,
       mutationFn: (id: string) => api.tasks.reopen(id),
-      onMutate: (id) => showNow(qc, id, withCompleted(false, now())),
+      onMutate: (id) => showDone(qc, id, false),
       onError: undo,
       onSettled: settle,
     }),
@@ -253,6 +269,57 @@ export function useTaskMutations() {
     updateSubTask: useMutation(o.updateSubTask),
     removeSubTask: useMutation(o.removeSubTask),
   };
+}
+
+export const usePlans = (areaId?: string) =>
+  useQuery({ queryKey: keys.planList(areaId), queryFn: () => api.plans.list(areaId) });
+
+/** One plan with all its days. */
+export const usePlan = (id: string | undefined) =>
+  useQuery({ queryKey: keys.plan(id ?? ""), queryFn: () => api.plans.get(id!), enabled: !!id });
+
+/** A plan's changes wait in the queue of the task writes: they make, change and take away tasks. */
+export function planWriteOptions(qc: QueryClient) {
+  const settle = () => (isLastTaskWrite(qc) ? refresh(qc, AFTER_PLAN_CHANGE) : undefined);
+  const lists = (areaId: string, change: (plans: Plan[]) => Plan[]) => {
+    for (const key of [keys.planList(areaId), keys.planList()]) qc.setQueryData<Plan[]>(key, (old) => old && change(old));
+  };
+  // The answer is shown at once: the page to go back to already has it.
+  const show = (plan: Plan) => {
+    if (plan.days) qc.setQueryData(keys.plan(plan.id), plan);
+    lists(plan.areaId, (plans) => (plans.some((p) => p.id === plan.id) ? plans.map((p) => (p.id === plan.id ? plan : p)) : [...plans, plan]));
+  };
+  return {
+    create: mutationOptions({
+      ...TASK_WRITE,
+      mutationFn: (input: SavePlanInput) => api.plans.create(input),
+      onSuccess: show,
+      onSettled: settle,
+    }),
+    update: mutationOptions({
+      ...TASK_WRITE,
+      mutationFn: ({ id, input }: { id: string; input: SavePlanInput }) => api.plans.update(id, input),
+      onSuccess: show,
+      onSettled: settle,
+    }),
+    act: mutationOptions({
+      ...TASK_WRITE,
+      mutationFn: ({ id, action }: { id: string; action: "pause" | "resume" | "finish" }) => api.plans.act(id, action),
+      onSuccess: show,
+      onSettled: settle,
+    }),
+    remove: mutationOptions({
+      ...TASK_WRITE,
+      mutationFn: ({ id }: Plan) => api.plans.remove(id),
+      onSuccess: (_, plan) => lists(plan.areaId, (plans) => plans.filter((p) => p.id !== plan.id)),
+      onSettled: settle,
+    }),
+  };
+}
+
+export function usePlanMutations() {
+  const o = planWriteOptions(useQueryClient());
+  return { create: useMutation(o.create), update: useMutation(o.update), act: useMutation(o.act), remove: useMutation(o.remove) };
 }
 
 /** For a list: each row has its own "Plana qoy", with its own error. */

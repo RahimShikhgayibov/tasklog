@@ -22,6 +22,12 @@ export function lateLabel(t: Task, now = new Date()): string | null {
 const sinceWhen = (overdue: Task[], now: Date) =>
   overdue.every((t) => differenceInCalendarDays(now, new Date(t.dueAt!)) === 1) ? "dünəndən" : "əvvəlki günlərdən";
 
+/**
+ * The tasks "Bu günə al" and "Sabaha" may move. A course's or a routine's task
+ * stays on its day (the server refuses too): its plan's "Buraxılanda" decides.
+ */
+export const movable = (tasks: Task[]): Task[] => tasks.filter((t) => !t.planId);
+
 /** The heading of the OverdueBar: "2 iş dünəndən qalıb". */
 export function overdueCount(overdue: Task[], now = new Date()): string {
   return `${overdue.length} iş ${sinceWhen(overdue, now)} qalıb`;

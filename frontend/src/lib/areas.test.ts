@@ -78,7 +78,6 @@ describe("areaToday", () => {
 
 describe("areasSummary", () => {
   it.each([
-    [0, "0-ı"],
     [1, "1-i"],
     [2, "2-si"],
     [3, "3-ü"],
@@ -87,6 +86,10 @@ describe("areasSummary", () => {
     [10, "10-u"],
   ])("%i done", (done, written) => {
     expect(areasSummary([{ done, total: 7 }, { done: 0, total: 5 }])).toBe(`Bu gün sahələrdə 12 iş var, ${written} edilib.`);
+  });
+
+  it("nothing done yet is said in words", () => {
+    expect(areasSummary([{ done: 0, total: 2 }, { done: 0, total: 3 }])).toBe("Bu gün sahələrdə 5 iş var, hələ heç biri edilməyib.");
   });
 
   it("adds the areas up, and is left out without tasks", () => {

@@ -17,11 +17,19 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<SubTask> SubTasks => Set<SubTask>();
     public DbSet<Category> Categories => Set<Category>();
     public DbSet<Area> Areas => Set<Area>();
+    public DbSet<Plan> Plans => Set<Plan>();
+    public DbSet<PlanDay> PlanDays => Set<PlanDay>();
     public DbSet<DataStep> DataSteps => Set<DataStep>();
     public DbSet<ActivityEntry> ActivityEntries => Set<ActivityEntry>();
     public DbSet<JournalEntry> JournalEntries => Set<JournalEntry>();
     public DbSet<BotState> BotStates => Set<BotState>();
     public DbSet<CalendarConnection> CalendarConnections => Set<CalendarConnection>();
+
+    /// <summary>
+    /// False while the app itself makes, moves or removes the plans' tasks:
+    /// the history is what the user did (see <see cref="ActivityLogInterceptor"/>).
+    /// </summary>
+    public bool WritesHistory { get; set; } = true;
 
     /// <summary>
     /// ASP.NET Core's cookie-encryption keys. Kept in the database so a login
@@ -40,6 +48,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
         modelBuilder.Entity<Category>().Property(c => c.Id).ValueGeneratedNever();
         modelBuilder.Entity<Area>().Property(a => a.Id).ValueGeneratedNever();
         modelBuilder.Entity<JournalEntry>().Property(j => j.Id).ValueGeneratedNever();
+        modelBuilder.Entity<Plan>().Property(p => p.Id).ValueGeneratedNever();
+        modelBuilder.Entity<PlanDay>().Property(d => d.Id).ValueGeneratedNever();
 
         modelBuilder.Entity<TaskItem>(e =>
         {
@@ -60,6 +70,11 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
             e.HasIndex(t => t.SeriesId);
             e.HasIndex(t => t.CreatedAt);
             e.Property(t => t.CalendarEventId).HasMaxLength(1024);
+
+            e.HasOne<Plan>()
+                .WithMany()
+                .HasForeignKey(t => t.PlanId)
+                .OnDelete(DeleteBehavior.SetNull);
         });
 
         modelBuilder.Entity<SubTask>(e =>
@@ -82,6 +97,28 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
                 .WithOne()
                 .HasForeignKey<Area>(a => a.CategoryId)
                 .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<Plan>(e =>
+        {
+            e.Property(p => p.Title).HasMaxLength(100);
+            e.HasOne(p => p.Area)
+                .WithMany()
+                .HasForeignKey(p => p.AreaId)
+                .OnDelete(DeleteBehavior.Restrict);
+            e.HasMany(p => p.Days)
+                .WithOne()
+                .HasForeignKey(d => d.PlanId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<PlanDay>(e =>
+        {
+            e.HasIndex(d => new { d.PlanId, d.Date }).IsUnique();
+            e.HasOne(d => d.Task)
+                .WithMany()
+                .HasForeignKey(d => d.TaskId)
+                .OnDelete(DeleteBehavior.SetNull);
         });
 
         modelBuilder.Entity<DataStep>(e =>

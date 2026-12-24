@@ -35,6 +35,55 @@ public enum TaskKind
     Normal = 2
 }
 
+public enum PlanKind
+{
+    /// <summary>Kurs: a number of times, then it ends.</summary>
+    Course = 0,
+
+    /// <summary>Rutin: does not end.</summary>
+    Routine = 1
+}
+
+public enum PlanSchedule
+{
+    Daily = 0,
+    Weekdays = 1,
+    EveryNDays = 2
+}
+
+public enum PlanTimeMode
+{
+    /// <summary>A locked block at the plan's time.</summary>
+    Fixed = 0,
+
+    /// <summary>Any time of the day; the day planner looks for a place.</summary>
+    Anytime = 1
+}
+
+/// <summary>What happens to a day's task that was not done.</summary>
+public enum PlanMiss
+{
+    /// <summary>Keç: the task goes, the day counts as missed.</summary>
+    Skip = 0,
+
+    /// <summary>Sabaha keçir: the same task moves to the next plan day, and the course gets longer.</summary>
+    MoveToNext = 1
+}
+
+public enum PlanStatus
+{
+    Active = 0,
+    Paused = 1,
+    Finished = 2
+}
+
+public enum PlanDayStatus
+{
+    Pending = 0,
+    Done = 1,
+    Missed = 2
+}
+
 public enum ActivityAction
 {
     Created = 0,

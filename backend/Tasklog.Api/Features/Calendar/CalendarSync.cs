@@ -12,6 +12,8 @@ namespace Tasklog.Api.Features.Calendar;
 /// a block without an event → create; an event at the wrong time → PATCH;
 /// an event whose task has no block any more → delete, except for a completed
 /// task, whose event stays with "✅ " in front (the day's history).
+/// The tasks of courses and routines get no event (the calendar would fill up
+/// with water and pills); the conflict check still sees their blocks.
 ///
 /// Best effort: a Google failure is recorded and the database change stays;
 /// the next sync compares again and repairs what is missing. Never throws.
@@ -93,7 +95,7 @@ public sealed class CalendarSync(
         var handled = new HashSet<string>();
 
         // 1. Every block today has its event, at the right time.
-        foreach (var task in tasks.Where(HasBlockToday))
+        foreach (var task in tasks.Where(t => HasBlockToday(t) && t.PlanId is null))
         {
             var write = ToWrite(task);
             var existing = ours.FirstOrDefault(e => e.Id == task.CalendarEventId)

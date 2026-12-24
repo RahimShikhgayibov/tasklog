@@ -11,9 +11,11 @@ import type {
   CreateTaskInput,
   DayPlan,
   JournalEntry,
+  Plan,
   PlannerSettings,
   Priority,
   SaveJournalInput,
+  SavePlanInput,
   Stats,
   Task,
   TaskCounts,
@@ -162,6 +164,18 @@ export const api = {
     create: (input: CreateAreaInput) => request<Area>("/areas", { method: "POST", body: json(input) }),
     /** The category and its tasks stay. */
     remove: (id: string) => request<void>(`/areas/${id}`, { method: "DELETE" }),
+  },
+
+  plans: {
+    /** All of them, or one area's. */
+    list: (areaId?: string) => request<Plan[]>(`/plans${qs({ areaId })}`),
+    /** With all its days. */
+    get: (id: string) => request<Plan>(`/plans/${id}`),
+    create: (input: SavePlanInput) => request<Plan>("/plans", { method: "POST", body: json(input) }),
+    update: (id: string, input: SavePlanInput) => request<Plan>(`/plans/${id}`, { method: "PUT", body: json(input) }),
+    act: (id: string, action: "pause" | "resume" | "finish") => request<Plan>(`/plans/${id}/${action}`, { method: "POST" }),
+    /** Its completed tasks stay. */
+    remove: (id: string) => request<void>(`/plans/${id}`, { method: "DELETE" }),
   },
 
   activity: {

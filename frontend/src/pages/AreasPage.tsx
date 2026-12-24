@@ -1,12 +1,14 @@
 import { Link } from "react-router";
-import { useAreas, useTaskCounts } from "../api/hooks";
-import type { Area } from "../api/types";
+import { useAreas, usePlans, useTaskCounts } from "../api/hooks";
+import type { Area, Plan } from "../api/types";
 import { AddArea } from "../components/AddArea";
 import { AreaIcon } from "../components/AreaIcon";
 import { ErrorBox } from "../components/ErrorBox";
-import { ChartIcon, ChevronRightIcon } from "../components/Icons";
+import { ChartIcon, ChevronRightIcon, FlameIcon } from "../components/Icons";
+import { PlanProgress } from "../components/PlanCells";
 import { areaCount, areasSummary, areaTone, type DoneOfTotal } from "../lib/areas";
 import { formatLongDate } from "../lib/dates";
+import { progressText, routinesText } from "../lib/plans";
 import { usePhone } from "../lib/usePhone";
 
 export function AreasPage() {
@@ -14,6 +16,7 @@ export function AreasPage() {
   const now = new Date();
   const areas = useAreas();
   const { data: counts } = useTaskCounts(now);
+  const { data: plans = [] } = usePlans();
   const list = areas.data ?? [];
   const summary = areasSummary(list.map((a) => areaCount(a, counts)));
 
@@ -39,7 +42,7 @@ export function AreasPage() {
       {list.length > 0 ? (
         <div className="area-cards">
           {list.map((a) => (
-            <AreaCard key={a.id} area={a} count={areaCount(a, counts)} />
+            <AreaCard key={a.id} area={a} count={areaCount(a, counts)} plans={plans.filter((p) => p.areaId === a.id)} />
           ))}
         </div>
       ) : null}
@@ -52,19 +55,36 @@ export function AreasPage() {
   );
 }
 
-function AreaCard({ area, count }: { area: Area; count: DoneOfTotal }) {
+function AreaCard({ area, count, plans }: { area: Area; count: DoneOfTotal; plans: Plan[] }) {
+  const routines = routinesText(plans);
   return (
     <Link to={`/areas/${area.id}`} className="area-card area-link" style={areaTone(area.color)}>
-      <span className="area-badge">
-        <AreaIcon icon={area.icon} size={20} />
-      </span>
-      <span className="area-name">{area.name}</span>
-      {count.total > 0 ? (
-        <span className="area-count">
-          bu gün {count.done}/{count.total}
+      <div className="area-card-head">
+        <span className="area-badge">
+          <AreaIcon icon={area.icon} size={20} />
         </span>
+        <span className="area-name">{area.name}</span>
+        {count.total > 0 ? (
+          <span className="area-count">
+            bu gün {count.done}/{count.total}
+          </span>
+        ) : null}
+        <ChevronRightIcon size={16} />
+      </div>
+      {plans
+        .filter((p) => p.kind === "Course" && p.status === "Active")
+        .map((p) => (
+          <div key={p.id} className="area-course">
+            <span className="grow ellipsis">{p.title}</span>
+            <PlanProgress done={p.stats.done} length={p.length!} />
+            <span className="area-course-count">{progressText(p)}</span>
+          </div>
+        ))}
+      {routines ? (
+        <div className="area-routines">
+          <FlameIcon size={13} /> {routines}
+        </div>
       ) : null}
-      <ChevronRightIcon size={16} />
     </Link>
   );
 }

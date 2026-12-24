@@ -148,6 +148,12 @@ public static class BotTexts
 
     public static InlineButton DoneButton(Guid id) => new("✅ Bitdi", $"d:{id}");
     public static InlineButton TomorrowButton(Guid id) => new("⏭️ Sabah", $"t:{id}");
+
+    /// <summary>"⏭️ Sabah" is not for the task of a course or a routine: it does not leave its day.</summary>
+    private static InlineButton[] DoneOrTomorrow(TaskItem t) =>
+        t.PlanId is null ? [DoneButton(t.Id), TomorrowButton(t.Id)] : [DoneButton(t.Id)];
+
+    public const string PlanTaskStays = "Bu plan işidir — sabaha keçmir, planın 'Buraxılanda' ayarı idarə edir.";
     public static InlineButton UndoButton(Guid id) => new("↩️ Geri al", $"u:{id}");
     /// <summary>Switches the kind: a ⚡ or an Adi task offers "🎯 Dərin", a 🎯 one "⚡ Vacib".</summary>
     public static InlineButton KindButton(TaskItem t) =>
@@ -166,7 +172,7 @@ public static class BotTexts
     public static (string Html, InlineKeyboard Keyboard) Created(
         TaskItem t, string? categoryName, DateTime nowUtc, TimeZoneInfo tz, PlannerOptions options) =>
         ($"🆕 {TaskLine(t, categoryName, nowUtc, tz, options)}",
-         new InlineKeyboard([[DoneButton(t.Id), TomorrowButton(t.Id), UndoButton(t.Id)], [KindButton(t)]]));
+         new InlineKeyboard([[.. DoneOrTomorrow(t), UndoButton(t.Id)], [KindButton(t)]]));
 
     /// <summary>/bugun: the list plus one ✅ button per task (at most 10).</summary>
     public static (string Html, InlineKeyboard? Keyboard) TodayList(TodayAgenda agenda, TimeZoneInfo tz)
@@ -204,7 +210,7 @@ public static class BotTexts
         if (PickNow(agenda) is not { } t) return (NothingOpenToday, null);
 
         var head = agenda.IsOverdue(t) ? "👉 İndi bunu et (gecikir):" : "👉 İndi bunu et:";
-        return ($"{head}\n{TaskLine(t, null, agenda.NowUtc, tz, options)}", InlineKeyboard.Row(DoneButton(t.Id), TomorrowButton(t.Id)));
+        return ($"{head}\n{TaskLine(t, null, agenda.NowUtc, tz, options)}", InlineKeyboard.Row(DoneOrTomorrow(t)));
     }
 
     /// <summary>/indi with a plan: "İndi: 10:00–11:30 🎯 …", or the next block of the day.</summary>
@@ -212,7 +218,7 @@ public static class BotTexts
     {
         var head = isCurrent ? "👉 İndi" : "⏳ Növbəti";
         return ($"{head}: {$"{Span(block.StartUtc, block.EndUtc, tz)} {KindPrefix(block.Task.Kind)}".TrimEnd()}\n{TaskLine(block.Task, null, nowUtc, tz, options)}",
-            InlineKeyboard.Row(DoneButton(block.Task.Id), TomorrowButton(block.Task.Id)));
+            InlineKeyboard.Row(DoneOrTomorrow(block.Task)));
     }
 
     public const string PlanHeading = "🗓 <b>Bu günün planı</b>";
@@ -332,9 +338,9 @@ public static class BotTexts
             : removedEvents > 0 ? $"\nTəqvimdən {removedEvents} blok silindi." : "") +
         $"\n\nYenidən qoşmaq: {connectUrl}";
 
-    public static (string Html, InlineKeyboard? Keyboard) EveningSummary(DateOnly day, int completedToday, int stillOpen) =>
+    public static (string Html, InlineKeyboard? Keyboard) EveningSummary(DateOnly day, int completedToday, int stillOpen, int planTasks) =>
         ($"🌙 Bu gün <b>{completedToday} iş</b> tamamlandı. Açıq qalan: <b>{stillOpen}</b>",
-         stillOpen > 0 ? InlineKeyboard.Row(MoveRestButton(day)) : null);
+         stillOpen > planTasks ? InlineKeyboard.Row(MoveRestButton(day)) : null);
 
     /// <summary>"sabaha", "bu günə", "dünənə" or "24.12 tarixinə" — where tasks were moved to.</summary>
     public static string MovedTo(DateOnly target, DateTime nowUtc, TimeZoneInfo tz) =>

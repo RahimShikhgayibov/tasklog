@@ -260,6 +260,101 @@ namespace Tasklog.Api.Migrations
                     b.ToTable("JournalEntries");
                 });
 
+            modelBuilder.Entity("Tasklog.Api.Domain.Plan", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("AreaId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("DurationMinutes")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("FinishedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<TimeOnly?>("FixedTime")
+                        .HasColumnType("time without time zone");
+
+                    b.Property<int?>("IntervalDays")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("Length")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("OnMiss")
+                        .HasColumnType("integer");
+
+                    b.Property<DateOnly?>("ProcessedOn")
+                        .HasColumnType("date");
+
+                    b.Property<int>("Schedule")
+                        .HasColumnType("integer");
+
+                    b.Property<DateOnly>("StartDate")
+                        .HasColumnType("date");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("TimeMode")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int?>("Weekdays")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AreaId");
+
+                    b.ToTable("Plans");
+                });
+
+            modelBuilder.Entity("Tasklog.Api.Domain.PlanDay", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("date");
+
+                    b.Property<int?>("Number")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("PlanId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid?>("TaskId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TaskId");
+
+                    b.HasIndex("PlanId", "Date")
+                        .IsUnique();
+
+                    b.ToTable("PlanDays");
+                });
+
             modelBuilder.Entity("Tasklog.Api.Domain.SubTask", b =>
                 {
                     b.Property<Guid>("Id")
@@ -323,6 +418,12 @@ namespace Tasklog.Api.Migrations
                     b.Property<int>("Kind")
                         .HasColumnType("integer");
 
+                    b.Property<Guid?>("PlanId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int?>("PlanNumber")
+                        .HasColumnType("integer");
+
                     b.Property<DateTime?>("PlannedEnd")
                         .HasColumnType("timestamp with time zone");
 
@@ -356,6 +457,8 @@ namespace Tasklog.Api.Migrations
 
                     b.HasIndex("CreatedAt");
 
+                    b.HasIndex("PlanId");
+
                     b.HasIndex("SeriesId");
 
                     b.HasIndex("IsCompleted", "DueAt");
@@ -374,6 +477,33 @@ namespace Tasklog.Api.Migrations
                     b.Navigation("Category");
                 });
 
+            modelBuilder.Entity("Tasklog.Api.Domain.Plan", b =>
+                {
+                    b.HasOne("Tasklog.Api.Domain.Area", "Area")
+                        .WithMany()
+                        .HasForeignKey("AreaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Area");
+                });
+
+            modelBuilder.Entity("Tasklog.Api.Domain.PlanDay", b =>
+                {
+                    b.HasOne("Tasklog.Api.Domain.Plan", null)
+                        .WithMany("Days")
+                        .HasForeignKey("PlanId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Tasklog.Api.Domain.TaskItem", "Task")
+                        .WithMany()
+                        .HasForeignKey("TaskId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("Task");
+                });
+
             modelBuilder.Entity("Tasklog.Api.Domain.SubTask", b =>
                 {
                     b.HasOne("Tasklog.Api.Domain.TaskItem", null)
@@ -390,7 +520,17 @@ namespace Tasklog.Api.Migrations
                         .HasForeignKey("CategoryId")
                         .OnDelete(DeleteBehavior.SetNull);
 
+                    b.HasOne("Tasklog.Api.Domain.Plan", null)
+                        .WithMany()
+                        .HasForeignKey("PlanId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.Navigation("Category");
+                });
+
+            modelBuilder.Entity("Tasklog.Api.Domain.Plan", b =>
+                {
+                    b.Navigation("Days");
                 });
 
             modelBuilder.Entity("Tasklog.Api.Domain.TaskItem", b =>

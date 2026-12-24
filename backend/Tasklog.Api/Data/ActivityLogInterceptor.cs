@@ -30,7 +30,9 @@ public sealed class ActivityLogInterceptor(TimeProvider clock) : SaveChangesInte
         // The day planner rewrites these every morning; the history must not fill up with that.
         nameof(TaskItem.PlannedStart),
         nameof(TaskItem.PlannedEnd),
-        nameof(TaskItem.CalendarEventId)
+        nameof(TaskItem.CalendarEventId),
+        nameof(TaskItem.PlanId),
+        nameof(TaskItem.PlanNumber)
     ];
 
     /// <summary>Written by the day planner only: a change to just these is not a user edit, so UpdatedAt stays.</summary>
@@ -82,6 +84,8 @@ public sealed class ActivityLogInterceptor(TimeProvider clock) : SaveChangesInte
         {
             if (entry.Entity is IHasTimestamps) StampTimestamps(entry, now);
 
+            if (!db.WritesHistory) continue;
+
             if (entry.Entity is TaskItem task)
             {
                 var log = BuildTaskLog(db, entry, task, now);
@@ -114,9 +118,13 @@ public sealed class ActivityLogInterceptor(TimeProvider clock) : SaveChangesInte
         }
         else if (entry.State == EntityState.Modified)
         {
-            var planOnly = entry.Entity is TaskItem &&
-                           entry.Properties.Where(p => p.IsModified).All(p => PlannerTaskFields.Contains(p.Metadata.Name));
-            if (!planOnly) entry.Property(nameof(IHasTimestamps.UpdatedAt)).CurrentValue = now;
+            var bookkeeping = entry.Entity switch
+            {
+                TaskItem => entry.Properties.Where(p => p.IsModified).All(p => PlannerTaskFields.Contains(p.Metadata.Name)),
+                Plan => entry.Properties.Where(p => p.IsModified).All(p => p.Metadata.Name == nameof(Plan.ProcessedOn)),
+                _ => false
+            };
+            if (!bookkeeping) entry.Property(nameof(IHasTimestamps.UpdatedAt)).CurrentValue = now;
         }
     }
 
