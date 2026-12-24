@@ -553,6 +553,16 @@ button.overdue-bar { padding-right: 16px; cursor: pointer; }
   background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); cursor: pointer;
 }
 .unplanned-line svg { flex: none; color: var(--muted); }
+/* "Gələcək": the days to come of the plans. */
+.upcoming-plans > svg { transition: transform 0.15s; }
+.upcoming-plans[aria-expanded="true"] > svg { transform: rotate(90deg); }
+.upcoming-row { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 16px; color: var(--ink); text-decoration: none; }
+.upcoming-row + .upcoming-row { border-top: 1px solid var(--line-soft); }
+.upcoming-row:hover { background: var(--surface-muted); }
+.upcoming-row:focus-visible { outline-offset: -2px; border-radius: 8px; }
+.upcoming-time { flex: none; width: 40px; font-family: var(--mono); font-size: 12px; color: var(--muted); }
+.upcoming-title { flex: 1; min-width: 0; font-size: 14px; overflow-wrap: anywhere; }
+.upcoming-meta { flex: none; font-size: 12px; color: var(--muted); }
 .sheet .unplanned-group + .unplanned-group { margin-top: 18px; }
 .sheet .unplanned-group li { padding-bottom: 8px; border-bottom: 1px solid var(--line-soft); }
 .unplanned-open { flex: 1; min-width: 0; min-height: 44px; padding: 4px 0; border: 0; background: none; text-align: left; cursor: pointer; }

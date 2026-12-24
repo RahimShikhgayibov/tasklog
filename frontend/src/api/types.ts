@@ -193,6 +193,22 @@ export interface Plan {
   upcoming?: string[];
 }
 
+/** A day a plan will have, if all goes as planned: GET /api/plans/upcoming. Not a task yet. */
+export interface UpcomingPlan {
+  planId: string;
+  areaId: string;
+  title: string;
+  /** yyyy-MM-dd */
+  date: string;
+  /** "HH:mm"; null = any time of the day. */
+  time: string | null;
+  durationMinutes: number;
+  kind: PlanKind;
+  /** Course only: which of its times it will be, out of `length`. */
+  number: number | null;
+  length: number | null;
+}
+
 /** For POST and PUT; PUT ignores the area and the kind. */
 export type SavePlanInput = Pick<
   Plan,

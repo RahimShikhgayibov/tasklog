@@ -146,6 +146,13 @@ export function cellsText(cells: PlanCell[]): string {
 /** Done today, as the squares show it. */
 export const isDoneToday = (p: Plan) => p.last14?.at(-1) === "done";
 
+/** Today's tasks of all plans; a deleted plan's are no longer counted. */
+export function plansToday(plans: Plan[]): { done: number; total: number } {
+  const today = plans.filter((p) => p.todayTaskId);
+  const isOpen = (p: Plan) => (p.strip ?? p.last14 ?? []).includes("today");
+  return { done: today.filter((p) => !isOpen(p)).length, total: today.length };
+}
+
 /** What an address under an area shows: a plan, a form, or neither. */
 export function planRoute(pathname: string): { planId?: string; form?: "new" | "edit" } {
   const [, id, edit] = /^\/areas\/[^/]+\/plans\/([^/]+)(\/edit)?\/?$/.exec(pathname) ?? [];

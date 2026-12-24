@@ -17,6 +17,7 @@ import { Segmented } from "../components/Segmented";
 import { TaskDetail } from "../components/TaskDetail";
 import { TaskRow } from "../components/TaskRow";
 import { UnplannedLine, UnplannedPanel } from "../components/UnplannedTasks";
+import { UpcomingPlans } from "../components/UpcomingPlans";
 import { formatDayHeading, formatLongDate, formatTime, todayPlanRange, todayRange, toDateKey } from "../lib/dates";
 import { planTaskArea } from "../lib/areas";
 import { blockLength, dropTimes, span } from "../lib/dayGrid";
@@ -308,6 +309,9 @@ export function TasksPage({ view }: { view: TaskView }) {
               ) : null}
             </div>
           ) : null}
+
+          {/* Not tasks: a search or a filter would not go through them. */}
+          {view === "upcoming" && filter === "all" && !searchText && !search && !tag ? <UpcomingPlans /> : null}
 
           {today ? <OverdueBar tasks={today.overdue} onMove={moveOverdue} onOpen={(t) => select(t.id)} /> : null}
 

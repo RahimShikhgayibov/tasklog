@@ -101,6 +101,25 @@ describe("changing a plan", () => {
     expect(qc.getQueryState(countsKey)!.isInvalidated).toBe(true);
   });
 
+  it("the forecast of 'Gələcək' is loaded again after a plan is made, changed or removed", async () => {
+    const o = planWriteOptions(qc);
+    const writes = [
+      () => new MutationObserver(qc, o.create).mutate(course),
+      () => new MutationObserver(qc, o.update).mutate({ id: "p1", input: course }),
+      () => new MutationObserver(qc, o.act).mutate({ id: "p1", action: "pause" }),
+      () => new MutationObserver(qc, o.remove).mutate(course),
+    ];
+    for (const [i, write] of writes.entries()) {
+      qc.setQueryData(keys.upcomingPlans, []);
+      expect(qc.getQueryState(keys.upcomingPlans)!.isInvalidated).toBe(false);
+      const written = write();
+      await tick();
+      server.calls[i]!.answer(course);
+      await written;
+      expect(qc.getQueryState(keys.upcomingPlans)!.isInvalidated).toBe(true);
+    }
+  });
+
   it("waits for a tick made just before it: a pause must not take that task away", async () => {
     void new MutationObserver(qc, taskWriteOptions(qc).complete).mutate("t1");
     void new MutationObserver(qc, planWriteOptions(qc).act).mutate({ id: "p1", action: "pause" });

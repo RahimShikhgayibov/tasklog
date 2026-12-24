@@ -103,6 +103,13 @@ describe("areasSummary", () => {
     expect(areasSummary([{ done: 0, total: 2 }, { done: 0, total: 3 }])).toBe("Bu gün sahələrdə 5 iş var, hələ heç biri edilməyib.");
   });
 
+  it("with tasks from plans it is about them", () => {
+    const counts = [{ done: 4, total: 12 }];
+    expect(areasSummary(counts, { done: 2, total: 9 })).toBe("Bu gün planlardan 9 iş gəlib, 2-si edilib.");
+    expect(areasSummary(counts, { done: 0, total: 9 })).toBe("Bu gün planlardan 9 iş gəlib, hələ heç biri edilməyib.");
+    expect(areasSummary(counts, { done: 0, total: 0 })).toBe("Bu gün sahələrdə 12 iş var, 4-ü edilib.");
+  });
+
   it("adds the areas up, and is left out without tasks", () => {
     expect(areasSummary([{ done: 1, total: 2 }, { done: 1, total: 3 }])).toBe("Bu gün sahələrdə 5 iş var, 2-si edilib.");
     expect(areasSummary([{ done: 0, total: 0 }])).toBeNull();

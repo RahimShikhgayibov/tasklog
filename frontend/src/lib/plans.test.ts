@@ -3,7 +3,7 @@ import shared from "../../../shared/plan-schedule-cases.json";
 import type { Plan, PlanCell, PlanSchedule, TaskCounts } from "../api/types";
 import {
   areaSummary, calendarView, cellsText, courseDays, detailText, draftErrors, draftOf, fromDay, isDoneToday, kindText, missText, newDraft,
-  nextText, planDays, planMeta, planRoute, previewText, progressText, restText, routinesText, scheduleText, toPlanInput, withAreaDone,
+  nextText, planDays, planMeta, planRoute, plansToday, previewText, progressText, restText, routinesText, scheduleText, toPlanInput, withAreaDone,
   withPlanTaskDone, type PlanDraft,
 } from "./plans";
 import { testPlan as plan } from "./testPlan";
@@ -22,6 +22,16 @@ describe("the schedule in words", () => {
     [{ schedule: "EveryNDays", intervalDays: 2, timeMode: "Anytime", fixedTime: null, durationMinutes: 10 }, "2 gündən bir · gün ərzində · 10 dəq"],
     [{ schedule: "Daily", timeMode: "Anytime", fixedTime: null, durationMinutes: 10 }, "Hər gün · gün ərzində · 10 dəq"],
   ])("%j", (over, text) => expect(scheduleText(plan(over))).toBe(text));
+});
+
+it("plansToday: the plans with a task today, and how many of those are done", () => {
+  const open = plan({ todayTaskId: "t1", strip: ["done", "today", "upcoming"] });
+  const done = plan({ todayTaskId: "t2", strip: ["done", "done", "upcoming"] });
+  const water = routine({ todayTaskId: "t3", last14: ["done", "today"] });
+  const free = routine({ last14: ["done", "off"] }); // today is not its day
+  expect(plansToday([open, done, water, free])).toEqual({ done: 1, total: 3 });
+  expect(plansToday([withPlanTaskDone(water, "t3", true)])).toEqual({ done: 1, total: 1 });
+  expect(plansToday([free])).toEqual({ done: 0, total: 0 });
 });
 
 describe("a course in words", () => {

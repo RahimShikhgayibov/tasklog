@@ -55,12 +55,17 @@ export interface DoneOfTotal {
 export const areaCount = (area: Area, counts: TaskCounts | undefined): DoneOfTotal =>
   counts?.todayByCategory?.[area.categoryId] ?? { done: 0, total: 0 };
 
-/** "Bu gün sahələrdə 5 iş var, 1-i edilib.", or "… hələ heç biri edilməyib."; null when there is nothing today. */
-export function areasSummary(counts: DoneOfTotal[]): string | null {
+/**
+ * "Bu gün planlardan 9 iş gəlib, 2-si edilib." when plans have tasks today, else "Bu gün sahələrdə 5 iş var, …";
+ * "… hələ heç biri edilməyib." for none done, null when there is nothing today.
+ */
+export function areasSummary(counts: DoneOfTotal[], fromPlans: DoneOfTotal = { done: 0, total: 0 }): string | null {
+  const doneText = (done: number) => (done === 0 ? "hələ heç biri edilməyib" : `${done}-${ofThem(done)} edilib`);
+  if (fromPlans.total > 0) return `Bu gün planlardan ${fromPlans.total} iş gəlib, ${doneText(fromPlans.done)}.`;
   const total = counts.reduce((sum, c) => sum + c.total, 0);
   const done = counts.reduce((sum, c) => sum + c.done, 0);
   if (total === 0) return null;
-  return `Bu gün sahələrdə ${total} iş var, ${done === 0 ? "hələ heç biri edilməyib" : `${done}-${ofThem(done)} edilib`}.`;
+  return `Bu gün sahələrdə ${total} iş var, ${doneText(done)}.`;
 }
 
 /**
