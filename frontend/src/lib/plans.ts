@@ -1,6 +1,6 @@
 import { addDays, addMonths, differenceInCalendarDays, endOfWeek, format, startOfMonth, startOfWeek } from "date-fns";
 import { az } from "date-fns/locale";
-import type { Plan, PlanCell, PlanSchedule, SavePlanInput, Task, TaskCounts } from "../api/types";
+import type { Plan, PlanCell, PlanKind, PlanSchedule, SavePlanInput, Task, TaskCounts } from "../api/types";
 import { fromDateKey, toDateKey } from "./dates";
 import { isFromEarlierDay } from "./today";
 
@@ -118,9 +118,12 @@ export const PLAN_TASK_STAYS = 'Plan işi başqa günə keçmir: planın "Burax�
 /** Beside a plan's task: "kurs · 11/30" or "rutin"; null for another task. */
 export function planMeta(t: Task, plans: Plan[]): string | null {
   const plan = t.planId ? plans.find((p) => p.id === t.planId) : undefined;
-  if (!plan) return null;
-  return plan.kind === "Course" ? `kurs · ${t.planNumber}/${plan.length}` : "rutin";
+  return plan ? timeMeta({ kind: plan.kind, number: t.planNumber, length: plan.length }) : null;
 }
+
+/** The same for a day to come. */
+export const timeMeta = (p: { kind: PlanKind; number?: number | null; length: number | null }) =>
+  p.kind === "Course" ? `kurs · ${p.number}/${p.length}` : "rutin";
 
 const CELL_NAMES: Record<PlanCell, string> = {
   done: "edildi",

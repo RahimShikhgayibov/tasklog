@@ -1,14 +1,20 @@
-import type { Category, Task } from "../api/types";
+import type { Area, Category, Task } from "../api/types";
 import { usePlannerSettings } from "../api/hooks";
+import { areaTone } from "../lib/areas";
 import { todayPlanRange } from "../lib/dates";
 import { kindLabel, plannedMinutes, recurrenceLabel } from "../lib/labels";
 import { lateLabel, rowTime } from "../lib/today";
+import { AreaIcon } from "./AreaIcon";
 import { CheckIcon, LockIcon, RepeatIcon, SubtaskIcon } from "./Icons";
 import { KindIcon } from "./KindIcon";
 
 interface Props {
   task: Task;
   category?: Category;
+  /** Of a course's or a routine's task: its area's icon takes the place of the kind's. */
+  area?: Area;
+  /** "kurs · 11/30" or "rutin" (planMeta). */
+  plan?: string | null;
   selected: boolean;
   /** The deadline has passed: the date is red. */
   overdue?: boolean;
@@ -22,7 +28,7 @@ interface Props {
  * One line on desktop; on a phone the title has its own line and the rest
  * goes under it (same markup, see "task rows" in styles.css).
  */
-export function TaskRow({ task, category, selected, overdue, onToday = false, onSelect, onToggle }: Props) {
+export function TaskRow({ task, category, area, plan, selected, overdue, onToday = false, onSelect, onToggle }: Props) {
   const settings = usePlannerSettings();
   const done = task.isCompleted;
   const doneSubs = task.subTasks.filter((s) => s.isDone).length;
@@ -61,9 +67,16 @@ export function TaskRow({ task, category, selected, overdue, onToday = false, on
               <span className="sr-only">{recurrenceLabel(task.recurrence)}</span>
             </span>
           ) : null}
-          <span className="meta-item meta-kind" title={kindLabel(task.kind)}>
-            <KindIcon kind={task.kind} />
-            <span className="sr-only">{kindLabel(task.kind)}, </span>
+          {plan ? <span className="meta-item">{plan}</span> : null}
+          <span className="meta-item meta-kind" title={area?.name ?? kindLabel(task.kind)}>
+            {area ? (
+              <span className="area-mark" style={areaTone(area.color)}>
+                <AreaIcon icon={area.icon} size={14} />
+              </span>
+            ) : (
+              <KindIcon kind={task.kind} />
+            )}
+            <span className="sr-only">{area?.name ?? kindLabel(task.kind)}, </span>
             {plannedMinutes(task, settings)} dəq
           </span>
           <span className="meta-item meta-category" title={category?.name}>

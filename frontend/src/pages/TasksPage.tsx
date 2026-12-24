@@ -22,6 +22,7 @@ import { planTaskArea } from "../lib/areas";
 import { blockLength, dropTimes, span } from "../lib/dayGrid";
 import { plannedMinutes } from "../lib/labels";
 import { meetingBlocks, meetingsView, readMeetings } from "../lib/meetings";
+import { planMeta } from "../lib/plans";
 import { emptyPlanSummary, groupToday, moveDue, ofToday, todaySummary, type TodayGroups } from "../lib/today";
 import { hidePlanEmpty, isPlanEmptyHidden, readTodayView, saveTodayView } from "../lib/todayView";
 import { todayQueries } from "../lib/todayCache";
@@ -212,6 +213,8 @@ export function TasksPage({ view }: { view: TaskView }) {
   const rowProps = (t: Task) => ({
     task: t,
     category: t.categoryId ? categoryById.get(t.categoryId) : undefined,
+    area: areaOf(t),
+    plan: planMeta(t, plans),
     selected: t.id === selectedId,
     overdue: isOverdue(t),
     onToday: view === "today",

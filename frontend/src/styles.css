@@ -596,7 +596,7 @@ button.overdue-bar { padding-right: 16px; cursor: pointer; }
   text-decoration: none;
 }
 .back-link { align-self: flex-start; gap: 4px; margin: -8px 0 -12px -4px; }
-.nav-area-icon { display: flex; color: var(--a); }
+.nav-area-icon, .area-mark { display: flex; flex: none; color: var(--a); }
 .nav-add-area { min-height: 40px; font-size: 13px; }
 .icon-row { display: flex; flex-wrap: wrap; gap: 4px; }
 .icon-choice {
