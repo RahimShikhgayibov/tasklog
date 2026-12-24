@@ -92,7 +92,7 @@ export function DayGrid({
     const from = first > firstBefore.current ? scrolledTo.current : box.scrollTop;
     box.scrollTop = from + (firstBefore.current - first) * HOUR_PX;
     firstBefore.current = first;
-  }, [first]);
+  }, [first, morningOpen]); // the morning can also open without a new first hour
 
   return (
     <div className="day-grid-box">
