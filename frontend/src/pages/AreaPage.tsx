@@ -1,15 +1,22 @@
-import { useId, useRef, useState } from "react";
-import { Link, Navigate, useParams, useSearchParams } from "react-router";
-import { useAreaMutations, useAreas, useTaskMutations, useTasks } from "../api/hooks";
-import type { Area, Task } from "../api/types";
+import { useCallback, useState } from "react";
+import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
+import { useAreaMutations, useAreas, usePlans, useTaskMutations, useTasks } from "../api/hooks";
+import type { Area, Plan, Task } from "../api/types";
 import { AreaIcon } from "../components/AreaIcon";
 import { BackToAreas } from "../components/BackLink";
 import { BottomSheet } from "../components/BottomSheet";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { ErrorBox } from "../components/ErrorBox";
-import { CheckIcon, MoreIcon } from "../components/Icons";
+import { CheckIcon, ChevronRightIcon, PlusIcon } from "../components/Icons";
+import { PlanCard } from "../components/PlanCard";
+import { PlanDetail } from "../components/PlanDetail";
+import { PlanForm } from "../components/PlanForm";
+import { planPath } from "../components/PlanMenu";
+import { PopoverMenu } from "../components/PopoverMenu";
+import { Routines } from "../components/Routines";
 import { TaskDetail } from "../components/TaskDetail";
 import { areaRowTime, areaToday, areaTone } from "../lib/areas";
+import { areaSummary, currentCourses, currentRoutines, planMeta, planRoute } from "../lib/plans";
 import { lateLabel } from "../lib/today";
 import { todayQueries } from "../lib/todayCache";
 import { usePhone } from "../lib/usePhone";
@@ -17,6 +24,7 @@ import { useOffWhileWaking } from "../lib/waking";
 
 export function AreaPage() {
   const { id } = useParams();
+  const { planId, form } = planRoute(useLocation().pathname);
   const phone = usePhone();
   const areas = useAreas();
   const area = areas.data?.find((a) => a.id === id);
@@ -26,9 +34,12 @@ export function AreaPage() {
 
   return (
     <div className="page">
-      {phone ? <BackToAreas /> : null}
+      {phone && !planId ? <BackToAreas /> : null}
       {area ? (
-        <AreaBody key={area.id} area={area} phone={phone} />
+        <>
+          {phone && planId ? <PlanPage key={planId} area={area} planId={planId} /> : <AreaBody key={area.id} area={area} phone={phone} planId={planId} />}
+          {form ? <PlanFormRoute area={area} planId={planId} /> : null}
+        </>
       ) : areas.error ? (
         <ErrorBox message={areas.error.message} />
       ) : (
@@ -40,10 +51,39 @@ export function AreaPage() {
   );
 }
 
-function AreaBody({ area, phone }: { area: Area; phone: boolean }) {
+/** On a phone a plan has the whole page. */
+function PlanPage({ area, planId }: { area: Area; planId: string }) {
+  const navigate = useNavigate();
+  const listed = usePlans(area.id).data?.find((p) => p.id === planId);
+  return (
+    <div style={areaTone(area.color)}>
+      <PlanDetail area={area} planId={planId} listed={listed} phone onClose={() => navigate(`/areas/${area.id}`, { replace: true })} />
+    </div>
+  );
+}
+
+/** Its address is replaced on the way out, so "back" does not open the form again. */
+function PlanFormRoute({ area, planId }: { area: Area; planId?: string }) {
+  const navigate = useNavigate();
+  const back = planId ? planPath({ id: planId, areaId: area.id }) : `/areas/${area.id}`;
+  const close = useCallback(() => void navigate(back, { replace: true }), [navigate, back]);
+  return (
+    <PlanForm
+      area={area}
+      planId={planId}
+      onClose={close}
+      onSaved={(plan) => void navigate(planId ? back : `/areas/${plan.areaId}`, { replace: true })}
+    />
+  );
+}
+
+function AreaBody({ area, phone, planId }: { area: Area; phone: boolean; planId?: string }) {
+  const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const selectedId = params.get("task");
   const select = (id: string | null) => {
+    // One thing at a time beside the area: a task takes the plan's place.
+    if (planId && id) return void navigate({ pathname: `/areas/${area.id}`, search: `?task=${id}` });
     const next = new URLSearchParams(params);
     if (id) next.set("task", id);
     else next.delete("task");
@@ -59,6 +99,9 @@ function AreaBody({ area, phone }: { area: Area; phone: boolean }) {
   const loadError = open.error ?? doneToday.error;
   const { rows, done, total } = areaToday([...(open.data ?? []), ...(doneToday.data ?? [])], now);
 
+  const plans = usePlans(area.id);
+  const planList = plans.data ?? [];
+
   const { complete, reopen } = useTaskMutations();
   const toggle = (t: Task) => {
     complete.reset();
@@ -67,7 +110,18 @@ function AreaBody({ area, phone }: { area: Area; phone: boolean }) {
   };
   const saveError = complete.error ?? reopen.error;
 
-  const detail = selectedId ? <TaskDetail taskId={selectedId} onClose={() => select(null)} /> : null;
+  const detail = planId ? (
+    <PlanDetail
+      key={planId}
+      area={area}
+      planId={planId}
+      listed={planList.find((p) => p.id === planId)}
+      phone={false}
+      onClose={() => navigate(`/areas/${area.id}`)}
+    />
+  ) : selectedId ? (
+    <TaskDetail taskId={selectedId} onClose={() => select(null)} />
+  ) : null;
 
   return (
     <div className="stack-20" style={areaTone(area.color)}>
@@ -78,9 +132,10 @@ function AreaBody({ area, phone }: { area: Area; phone: boolean }) {
         <div className="grow">
           <h1 className="area-title">{area.name}</h1>
           <p className="area-summary">
-            {loading || loadError ? null : total > 0 ? `bu gün ${done}/${total} edildi` : "bu gün iş yoxdur"}
+            {loading || loadError || plans.isPending ? null : areaSummary(planList, { done, total })}
           </p>
         </div>
+        <NewPlanLink area={area} />
         <AreaMenu area={area} />
       </header>
 
@@ -111,6 +166,7 @@ function AreaBody({ area, phone }: { area: Area; phone: boolean }) {
                     <AreaRow
                       key={t.id}
                       task={t}
+                      meta={planMeta(t, planList) ?? lateLabel(t, now)}
                       now={now}
                       selected={t.id === selectedId}
                       onSelect={() => select(t.id === selectedId ? null : t.id)}
@@ -119,6 +175,13 @@ function AreaBody({ area, phone }: { area: Area; phone: boolean }) {
                   ))}
             </section>
           )}
+          {plans.error ? <ErrorBox message={plans.error.message} /> : null}
+          {plans.data ? (
+            <>
+              <Courses area={area} plans={plans.data} selectedId={planId} phone={phone} />
+              <Routines routines={currentRoutines(plans.data)} selectedId={planId} />
+            </>
+          ) : null}
         </div>
         {phone ? null : detail}
       </div>
@@ -134,13 +197,15 @@ function AreaBody({ area, phone }: { area: Area; phone: boolean }) {
 
 interface RowProps {
   task: Task;
+  /** At the end of the row; null = nothing. */
+  meta: string | null;
   now: Date;
   selected: boolean;
   onSelect: () => void;
   onToggle: () => void;
 }
 
-function AreaRow({ task, now, selected, onSelect, onToggle }: RowProps) {
+function AreaRow({ task, meta, now, selected, onSelect, onToggle }: RowProps) {
   const done = task.isCompleted;
   return (
     <div className={`area-row${done ? " done" : ""}${selected ? " selected" : ""}`}>
@@ -155,46 +220,28 @@ function AreaRow({ task, now, selected, onSelect, onToggle }: RowProps) {
       <button type="button" className="area-row-main" onClick={onSelect} aria-pressed={selected}>
         <span className="area-row-time">{areaRowTime(task, now)}</span>
         <span className="area-row-title">{task.title}</span>
-        <span className="area-row-meta">{lateLabel(task, now)}</span>
+        <span className="area-row-meta">{meta}</span>
       </button>
     </div>
   );
 }
 
 function AreaMenu({ area }: { area: Area }) {
-  const id = useId();
-  const button = useRef<HTMLButtonElement>(null);
-  const menu = useRef<HTMLDivElement>(null);
   const [asking, setAsking] = useState(false);
   const { remove } = useAreaMutations();
   const off = useOffWhileWaking();
 
-  // A native popover: the browser closes it on Esc and on a press outside.
-  const place = () => {
-    const at = button.current!.getBoundingClientRect();
-    menu.current!.style.top = `${at.bottom + window.scrollY + 4}px`;
-    menu.current!.style.right = `${document.documentElement.clientWidth - at.right}px`;
-  };
-
   return (
     <>
-      <button ref={button} type="button" className="icon-btn area-menu-btn" aria-label="Sahə menyusu" popoverTarget={id}>
-        <MoreIcon size={20} />
-      </button>
-      <div
-        ref={menu}
-        id={id}
-        popover="auto"
-        className="area-menu"
-        onBeforeToggle={(e) => {
-          if (e.newState === "open") place();
-        }}
-      >
-        <Link to={`/category/${area.categoryId}`}>Kateqoriya kimi bax</Link>
-        <button type="button" {...off} popoverTarget={id} popoverTargetAction="hide" onClick={() => setAsking(true)}>
-          Sahə olmaqdan çıxar
-        </button>
-      </div>
+      <PopoverMenu
+        label="Sahə menyusu"
+        className="area-menu-btn"
+        iconSize={20}
+        items={[
+          { label: "Kateqoriya kimi bax", to: `/category/${area.categoryId}` },
+          { label: "Sahə olmaqdan çıxar", onClick: () => setAsking(true), ...off },
+        ]}
+      />
       {asking ? (
         <ConfirmDialog
           text={`"${area.name}" adi kateqoriyaya çevriləcək. İşlər yerində qalır.`}
@@ -212,6 +259,39 @@ function AreaMenu({ area }: { area: Area }) {
     </>
   );
 }
+
+/** The courses that have not ended, as cards. */
+function Courses({ area, plans, selectedId, phone }: { area: Area; plans: Plan[]; selectedId?: string; phone: boolean }) {
+  const courses = currentCourses(plans);
+  return (
+    <section className="stack-12" aria-labelledby="area-plans">
+      <div className="plans-head">
+        <h2 id="area-plans">Planlar</h2>
+        <Link to={`/areas/${area.id}/finished`} className="text-link">
+          {phone ? "Bitmiş" : "Bitmiş planlar"} <ChevronRightIcon size={14} />
+        </Link>
+      </div>
+      {courses.length > 0 ? (
+        <div className="plan-cards">
+          {courses.map((p) => (
+            <PlanCard key={p.id} plan={p} selected={p.id === selectedId} />
+          ))}
+        </div>
+      ) : (
+        <div className="empty">
+          <p className="muted">Bu sahədə hələ plan yoxdur</p>
+          <NewPlanLink area={area} />
+        </div>
+      )}
+    </section>
+  );
+}
+
+const NewPlanLink = ({ area }: { area: Area }) => (
+  <Link to={`/areas/${area.id}/plans/new`} className="new-plan">
+    <PlusIcon size={16} /> Yeni plan
+  </Link>
+);
 
 function RowSkeletons() {
   return (

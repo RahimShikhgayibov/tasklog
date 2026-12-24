@@ -8,6 +8,7 @@ import { usePhone } from "./lib/usePhone";
 import { useWakingServer, WakingContext } from "./lib/waking";
 import { AreaPage } from "./pages/AreaPage";
 import { AreasPage } from "./pages/AreasPage";
+import { FinishedPlansPage } from "./pages/FinishedPlansPage";
 import { LoginPage, StartingScreen } from "./pages/LoginPage";
 import { LogPage } from "./pages/LogPage";
 import { StatsPage } from "./pages/StatsPage";
@@ -42,7 +43,13 @@ export function App() {
             <Route path="/completed" element={<TasksPage view="completed" />} />
             <Route path="/category/:id" element={<TasksPage view="category" />} />
             <Route path="/areas" element={<AreasPage />} />
-            <Route path="/areas/:id" element={<AreaPage />} />
+            <Route path="/areas/:id/finished" element={<FinishedPlansPage />} />
+            {/* One element for all of them: a plan opens beside the area, and the form over it. */}
+            <Route path="/areas/:id" element={<AreaPage />}>
+              <Route path="plans/new" element={null} />
+              <Route path="plans/:planId" element={null} />
+              <Route path="plans/:planId/edit" element={null} />
+            </Route>
             <Route path="/log" element={<LogPage />} />
             <Route path="/stats" element={<StatsPage />} />
             <Route path="*" element={<Navigate to="/" replace />} />
