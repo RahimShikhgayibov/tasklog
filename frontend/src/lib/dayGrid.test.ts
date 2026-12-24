@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  blockAt,
   blockLength,
   blockLook,
   dropLabel,
@@ -88,6 +89,20 @@ describe("layoutChips", () => {
     const order = [["z", 0], ["a", 26]];
     expect(tops(old, young)).toEqual(order);
     expect(tops(young, { ...old, isCompleted: true })).toEqual(order);
+  });
+});
+
+describe("blockAt", () => {
+  const day = new Date(at(9));
+
+  it("another start, the same length", () => {
+    expect(blockAt(planTask("a", [8, 0], [8, 5]), "14:20", day)).toEqual({ start: at(14, 20), end: at(14, 25) });
+    expect(blockAt(block("a", [10, 0], [11, 30]), "07:00", day)).toEqual({ start: at(7), end: at(8, 30) });
+  });
+
+  it("a minute between two steps is rounded, and stays in the day", () => {
+    expect(blockAt(block("a", [10, 0], [10, 30]), "14:23", day).start).toBe(at(14, 25));
+    expect(blockAt(block("a", [10, 0], [10, 5]), "23:59", day)).toEqual({ start: at(23, 55), end: at(0, 0, 23) });
   });
 });
 

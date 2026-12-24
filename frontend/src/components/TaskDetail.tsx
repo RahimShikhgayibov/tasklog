@@ -169,7 +169,7 @@ function DetailForm({ task, onClose }: { task: Task; onClose: () => void }) {
         {task.isCompleted ? null : (
           <div className="stack-6">
             <span className="section-label">Vaxt</span>
-            <TimeCard task={task} place={m.place} setLock={m.setLock} />
+            <TimeCard task={task} place={m.place} setLock={m.setLock} setBlock={m.setBlock} />
           </div>
         )}
 

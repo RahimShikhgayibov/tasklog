@@ -166,6 +166,14 @@ export function dropTimes({ start, end }: DropTarget, day: Date): { start: strin
   return { start: at(start), end: at(end) };
 }
 
+/** The task's block from another "HH:mm" of the day on, rounded to a step; as long as it was. */
+export function blockAt(t: Timed, time: string, day = new Date()): { start: string; end: string } {
+  const [h = 0, m = 0] = time.split(":").map(Number);
+  const start = Math.min(Math.round((h * 60 + m) / STEP) * STEP, DAY_MINUTES - STEP);
+  const length = blockLength(differenceInMinutes(new Date(t.plannedEnd!), new Date(t.plannedStart!)));
+  return dropTimes({ start, end: start + length, overMeeting: false }, day);
+}
+
 const EDGE_PX = 48;
 const MAX_SCROLL = 700;
 

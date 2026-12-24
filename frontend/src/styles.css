@@ -573,6 +573,7 @@ button.overdue-bar { padding-right: 16px; cursor: pointer; }
 }
 .time-card > svg { flex: none; }
 .time-card-text { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; }
+.time-card-change { padding: 0; border: 0; background: none; font-size: 13px; font-weight: 500; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 .time-card-range { font-family: var(--mono); font-weight: 600; white-space: nowrap; }
 .subtask-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .subtask { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 40px; }
@@ -977,7 +978,7 @@ button.overdue-bar { padding-right: 16px; cursor: pointer; }
   .day-grid-blocks { --chip-strip: 46%; }
 
   /* A finger needs 44px. */
-  .detail .switch button, .detail .estimate-chips .chip, .time-card .btn { min-height: 44px; }
+  .detail .switch button, .detail .estimate-chips .chip, .time-card .btn, .time-card-change, .time-card .input { min-height: 44px; }
   .detail .switch button { padding: 0 6px; }
 
   /* Task row: the title on its own line, everything else under it. */
