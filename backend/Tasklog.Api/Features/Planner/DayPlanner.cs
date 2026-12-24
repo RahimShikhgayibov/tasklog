@@ -12,7 +12,8 @@ public sealed record PlanTask(
     DateTime CreatedUtc,
     DateTime? PlannedStartUtc = null,
     DateTime? PlannedEndUtc = null,
-    bool Locked = false);
+    bool Locked = false,
+    bool FromPlan = false);
 
 public sealed record PlanInput(
     DateOnly Day,
@@ -72,6 +73,9 @@ public sealed record DayPlan(IReadOnlyList<PlannedBlock> Blocks, IReadOnlyList<U
 /// does not jump around. A task that has a block today never loses it to the
 /// limit, even when more important work waits: it only counts for new blocks.
 ///
+/// A task of a course or a routine (<see cref="PlanTask.FromPlan"/>) is planned
+/// like the others, but outside the limit: it takes nobody's place and is never over it.
+///
 /// With <see cref="PlanInput.OnlyTaskId"/> only that task is placed: every
 /// other block of the day stays exactly as it is and counts toward the daily
 /// limit, and tasks without a block are left alone (not even listed as
@@ -123,23 +127,18 @@ public static class DayPlanner
         var used = Enum.GetValues<TaskKind>().ToDictionary(k => k, _ => 0);
         var selected = new HashSet<Guid>();
 
-        foreach (var t in ranked.Where(HasBlockToday))
+        void Select(PlanTask t)
         {
             selected.Add(t.Id);
-            used[t.Kind]++;
+            if (!t.FromPlan) used[t.Kind]++;
         }
+
+        foreach (var t in ranked.Where(HasBlockToday)) Select(t);
 
         foreach (var t in ranked.Where(t => !HasBlockToday(t)))
         {
-            if (input.OnRequest || input.HadBlock || used[t.Kind] < o.MaxPerDay(t.Kind))
-            {
-                selected.Add(t.Id);
-                used[t.Kind]++;
-            }
-            else
-            {
-                unplanned.Add(new UnplannedTask(t.Id, UnplannedReason.DailyLimit));
-            }
+            if (input.OnRequest || input.HadBlock || t.FromPlan || used[t.Kind] < o.MaxPerDay(t.Kind)) Select(t);
+            else unplanned.Add(new UnplannedTask(t.Id, UnplannedReason.DailyLimit));
         }
 
         // Reserved time: busy intervals with their margin, and every block with the break after it.

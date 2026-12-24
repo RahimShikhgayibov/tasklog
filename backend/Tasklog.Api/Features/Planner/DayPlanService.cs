@@ -142,7 +142,7 @@ public sealed class DayPlanService(AppDbContext db, IBusySource busy, PlannerOpt
     }
 
     private static PlanTask ToPlanTask(TaskItem t) =>
-        new(t.Id, t.Kind, t.EstimateMinutes, t.Priority, t.DueAt, t.CreatedAt, t.PlannedStart, t.PlannedEnd, t.IsPlanLocked);
+        new(t.Id, t.Kind, t.EstimateMinutes, t.Priority, t.DueAt, t.CreatedAt, t.PlannedStart, t.PlannedEnd, t.IsPlanLocked, t.PlanId is not null);
 
     /// <summary>
     /// For /indi: the block running at <paramref name="nowUtc"/>, else the next
