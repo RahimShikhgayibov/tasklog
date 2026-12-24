@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Tasklog.Api.Data;
 using Tasklog.Api.Domain;
 using Tasklog.Api.Features.Planner;
+using Tasklog.Api.Features.Plans;
 
 namespace Tasklog.Api.Features.Telegram;
 
@@ -117,6 +118,9 @@ public sealed class BotScheduler(
             var today = BotTexts.LocalDate(now, Tz);
             var lastSent = kind == BotMessageKind.MorningBrief ? state.LastMorningBriefOn : state.LastEveningSummaryOn;
             if (lastSent == today) return;
+
+            // Nobody may have opened the site yet today: the plans' tasks belong in the message.
+            await scope.ServiceProvider.GetRequiredService<PlanDays>().TryEnsureTodayAsync();
 
             if (kind == BotMessageKind.MorningBrief)
             {

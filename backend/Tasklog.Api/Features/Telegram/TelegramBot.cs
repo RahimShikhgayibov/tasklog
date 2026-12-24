@@ -5,6 +5,7 @@ using Tasklog.Api.Data;
 using Tasklog.Api.Domain;
 using Tasklog.Api.Features.Calendar;
 using Tasklog.Api.Features.Planner;
+using Tasklog.Api.Features.Plans;
 using Tasklog.Api.Features.Tasks;
 
 namespace Tasklog.Api.Features.Telegram;
@@ -24,6 +25,7 @@ public sealed class TelegramBot(
     GoogleCalendarSettings calendarSettings,
     CalendarAccess calendar,
     CalendarDisconnect calendarDisconnect,
+    PlanDays planDays,
     TimeProvider clock,
     ILogger<TelegramBot> log)
 {
@@ -45,6 +47,8 @@ public sealed class TelegramBot(
             log.LogInformation("Telegram update {UpdateId} already handled; skipped", update.UpdateId);
             return;
         }
+
+        await planDays.TryEnsureTodayAsync();
 
         try
         {

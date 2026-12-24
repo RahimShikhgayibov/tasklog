@@ -4,6 +4,7 @@ using Tasklog.Api.Data;
 using Tasklog.Api.Domain;
 using Tasklog.Api.Features.Calendar;
 using Tasklog.Api.Features.Planner;
+using Tasklog.Api.Features.Plans;
 
 namespace Tasklog.Api.Features.Tasks;
 
@@ -98,6 +99,7 @@ public sealed class TaskOperations(
             db.Tasks.Add(next);
         }
 
+        await PlanDays.RecordAsync(db, task, PlanDayStatus.Done, now, ct);
         await db.SaveChangesAsync(ct);
         if (inCalendar) await calendar.SyncTodayAsync(now, tz, ct); // its event gets ✅
         return new CompleteResult(task, next, WasAlreadyCompleted: false);
@@ -116,9 +118,10 @@ public sealed class TaskOperations(
         {
             task.IsCompleted = false;
             task.CompletedAt = null;
+            var now = clock.GetUtcNow().UtcDateTime;
+            await PlanDays.RecordAsync(db, task, PlanDayStatus.Pending, now, ct);
             await db.SaveChangesAsync(ct);
 
-            var now = clock.GetUtcNow().UtcDateTime;
             if (HasBlockToday(task, now, tz)) await calendar.SyncTodayAsync(now, tz, ct); // its event loses the ✅
         }
 
@@ -353,13 +356,16 @@ public sealed class TaskOperations(
         && task.DueAt is { } due
         && due < TimeZoneResolver.StartOfDayUtc(TimeZoneResolver.LocalDate(nowUtc, tz).AddDays(1), tz);
 
-    /// <summary>Does any open task hold a block that starts today (the user's day)?</summary>
+    /// <summary>
+    /// Does any open task hold a block that starts today (the user's day)? The
+    /// fixed hours of courses and routines do not count: they are there before the day is planned.
+    /// </summary>
     private Task<bool> HasPlanTodayAsync(DateTime nowUtc, TimeZoneInfo tz, CancellationToken ct)
     {
         var today = TimeZoneResolver.LocalDate(nowUtc, tz);
         var start = TimeZoneResolver.StartOfDayUtc(today, tz);
         var end = TimeZoneResolver.StartOfDayUtc(today.AddDays(1), tz);
-        return db.Tasks.AnyAsync(t => !t.IsCompleted && t.PlannedStart >= start && t.PlannedStart < end, ct);
+        return db.Tasks.AnyAsync(t => !t.IsCompleted && t.PlannedStart >= start && t.PlannedStart < end && !(t.PlanId != null && t.IsPlanLocked), ct);
     }
 
     /// <summary>
@@ -375,9 +381,11 @@ public sealed class TaskOperations(
         if (task is null) return null;
 
         var inCalendar = ShowsInCalendar(task);
+        var now = clock.GetUtcNow().UtcDateTime;
+        await PlanDays.RecordAsync(db, task, PlanDayStatus.Missed, now, ct);
         db.Tasks.Remove(task);
         await db.SaveChangesAsync(ct);
-        if (inCalendar) await calendar.SyncTodayAsync(clock.GetUtcNow().UtcDateTime, tz, ct); // its event goes
+        if (inCalendar) await calendar.SyncTodayAsync(now, tz, ct); // its event goes
         return task;
     }
 }

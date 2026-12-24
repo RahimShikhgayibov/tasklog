@@ -15,6 +15,7 @@ using Tasklog.Api.Features.Export;
 using Tasklog.Api.Features.Journal;
 using Tasklog.Api.Features.Stats;
 using Tasklog.Api.Features.Planner;
+using Tasklog.Api.Features.Plans;
 using Tasklog.Api.Features.Tasks;
 using Tasklog.Api.Features.Telegram;
 
@@ -36,6 +37,8 @@ builder.Services.AddScoped<TaskOperations>();
 // Its busy time (IBusySource) comes from Google Calendar when configured: see AddGoogleCalendar.
 builder.Services.AddSingleton(sp => PlannerOptions.FromConfiguration(sp.GetRequiredService<IConfiguration>()));
 builder.Services.AddScoped<DayPlanService>();
+// The areas' plans (courses, routines): one instance, it remembers which day is done.
+builder.Services.AddSingleton<PlanDays>();
 
 builder.Services.AddDbContext<AppDbContext>((sp, options) =>
 {
@@ -179,6 +182,13 @@ using (var scope = app.Services.CreateScope())
 
 // Everything under /api needs a login, except the login endpoint itself.
 var api = app.MapGroup("/api").RequireAuthorization();
+// The first request of the day makes the plans' tasks; the others cost nothing. Not for strangers.
+api.AddEndpointFilter(async (context, next) =>
+{
+    if (context.HttpContext.User.Identity?.IsAuthenticated == true)
+        await context.HttpContext.RequestServices.GetRequiredService<PlanDays>().TryEnsureTodayAsync();
+    return await next(context);
+});
 api.MapAuthEndpoints();
 api.MapTaskEndpoints();
 api.MapPlannerEndpoints();
