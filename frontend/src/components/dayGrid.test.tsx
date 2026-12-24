@@ -9,6 +9,7 @@ import { at, testTask } from "../lib/testTask";
 import type { PlanDrag } from "../lib/usePlanDrag";
 import { DayGrid } from "./DayGrid";
 import { PlanChip } from "./PlanChip";
+import { PlanLegend } from "./PlanLegend";
 
 const screen = vi.hoisted(() => ({ phone: false }));
 vi.mock("../lib/usePhone", () => ({ usePhone: () => screen.phone }));
@@ -88,6 +89,49 @@ describe("a plan's task in the grid", () => {
     expect(grid([pill])).toContain('<span class="plan-chip-time">12:00</span>');
     screen.phone = true;
     expect(grid([pill])).toContain('<span class="sr-only">12:00</span>');
+  });
+});
+
+describe("the phone's morning", () => {
+  const early = [block("Vitamin", [8, 0], [8, 5], { ...ofHealth, isCompleted: true }), block("Qaçış", [7, 0], [7, 30])];
+
+  it("is one line after 09:00, and the grid begins at 9", () => {
+    screen.phone = true;
+    const html = grid([...early, pill]);
+    expect(html).toContain("07:00–09:00 · 2 iş, 1-i edildi");
+    expect(html).not.toContain("Vitamin");
+    expect(html).not.toContain("Qaçış");
+    expect(html).not.toContain("<span>08:00</span>");
+    expect(html).toContain("Dərman");
+  });
+
+  it("is in the grid before 09:00, and always on desktop", () => {
+    expect(grid(early)).toContain("Qaçış");
+    expect(grid(early)).not.toContain("morning-pill");
+    screen.phone = true;
+    vi.setSystemTime(new Date(at(8, 59)));
+    expect(grid(early)).toContain("<span>07:00</span>");
+    expect(grid(early)).not.toContain("morning-pill");
+  });
+
+  it("without early tasks there is no line", () => {
+    screen.phone = true;
+    expect(grid([pill])).not.toContain("morning-pill");
+  });
+});
+
+describe("PlanLegend", () => {
+  const legend = (...tasks: Task[]) =>
+    renderToStaticMarkup(<PlanLegend tasks={tasks} areaOf={(t) => planTaskArea(t, [health, sport], [])} />);
+
+  it("only on a day with plan tasks", () => {
+    expect(legend(testTask("a"))).toBe("");
+    expect(legend(testTask("a"), pill)).toMatch(/Öz işlərin.*Planlardan \(sahələr\)/);
+  });
+
+  it("in the color of the area with the most of them", () => {
+    expect(legend(pill, training)).toContain("--a-tint:var(--area-health-tint)");
+    expect(legend(pill, training, { ...training, id: "b" })).toContain("--a-tint:var(--area-sport-tint)");
   });
 });
 

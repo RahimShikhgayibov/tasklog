@@ -35,6 +35,13 @@ export function planTaskArea(t: Task, areas: Area[], plans: Plan[]): Area | unde
   return areas.find((a) => a.categoryId === t.categoryId) ?? areas.find((a) => a.id === plans.find((p) => p.id === t.planId)?.areaId);
 }
 
+/** The area with the most of these tasks; of two with as many, the one met first. */
+export function mostPlanTasks(tasks: Task[], areaOf: (t: Task) => Area | undefined): Area | undefined {
+  const counts = new Map<Area, number>();
+  for (const area of tasks.map(areaOf)) if (area) counts.set(area, (counts.get(area) ?? 0) + 1);
+  return [...counts].reduce<[Area | undefined, number]>((most, next) => (next[1] > most[1] ? next : most), [undefined, 0])[0];
+}
+
 /** The categories that are not areas. */
 export const plainCategories = (categories: Category[], areas: Area[]) =>
   categories.filter((c) => !areas.some((a) => a.categoryId === c.id));

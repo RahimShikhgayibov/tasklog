@@ -5,10 +5,11 @@ import { formatTime, formatTimeRange } from "../lib/dates";
 import { areaTone } from "../lib/areas";
 import { blockLook, gridHours, HOUR_PX, isChip, layoutBlocks, layoutChips, minuteOfDay, px, type PlacedBlock } from "../lib/dayGrid";
 import type { MeetingBlock as MeetingSlot } from "../lib/meetings";
+import { morningText, splitMorning } from "../lib/morning";
 import { usePhone } from "../lib/usePhone";
 import type { PlanDrag } from "../lib/usePlanDrag";
 import { AreaIcon } from "./AreaIcon";
-import { CalendarIcon, CheckIcon, LockIcon } from "./Icons";
+import { CalendarIcon, CheckIcon, ChevronRightIcon, LockIcon } from "./Icons";
 import { MeetingInfo } from "./MeetingInfo";
 import { PlanChip } from "./PlanChip";
 
@@ -48,10 +49,17 @@ export function DayGrid({
 }: Props) {
   const { focusStart, focusEnd } = usePlannerSettings();
   const phone = usePhone();
-  const { first, last } = gridHours([...planned, ...meetings], drag.movingId !== null);
+  // On a phone the early morning is folded once it is over.
+  const all: (Task | MeetingSlot)[] = [...planned, ...meetings];
+  const { morning, rest } = phone ? splitMorning(all, new Date()) : { morning: [], rest: all };
+  const [morningOpen, setMorningOpen] = useState(false);
+  const shown = morningOpen ? all : rest;
+  const { first, last } = gridHours(shown, drag.movingId !== null);
   const [opened, setOpened] = useState<{ meeting: Meeting; anchor: HTMLElement } | null>(null);
-  const chips = layoutChips(planned.filter(isChip), first);
-  const blocks = layoutBlocks<Task | MeetingSlot>([...planned.filter((t) => !isChip(t)), ...meetings], first, chips);
+  const isMeeting = (item: Task | MeetingSlot): item is MeetingSlot => "meeting" in item;
+  const isTask = (item: Task | MeetingSlot): item is Task => !isMeeting(item);
+  const chips = layoutChips(shown.filter(isTask).filter(isChip), first);
+  const blocks = layoutBlocks(shown.filter((item) => isMeeting(item) || !isChip(item)), first, chips);
   const categoryOf = (t: Task) => (t.categoryId ? categoryById.get(t.categoryId) : undefined);
   /** A plan's task has its area's colors; until the areas are loaded, the category's: they are the same. */
   const toneOf = (t: Task) => (t.planId ? areaTone(areaOf(t)?.color ?? categoryOf(t)?.color ?? NO_AREA) : undefined);
@@ -71,8 +79,15 @@ export function DayGrid({
   // Hours added or taken away at the top: what is on screen stays where it is.
   const firstBefore = useRef(first);
   const scrolledTo = useRef(0);
+  const toTop = useRef(false); // the morning was opened or closed: that is what to look at
   useLayoutEffect(() => {
     const box = scroller.current!;
+    if (toTop.current) {
+      toTop.current = false;
+      firstBefore.current = first;
+      box.scrollTop = 0;
+      return;
+    }
     // A shorter grid may have pulled scrollTop up already: count from where it was.
     const from = first > firstBefore.current ? scrolledTo.current : box.scrollTop;
     box.scrollTop = from + (firstBefore.current - first) * HOUR_PX;
@@ -89,6 +104,20 @@ export function DayGrid({
         aria-label="Günün planı"
         onScroll={(e) => (scrolledTo.current = e.currentTarget.scrollTop)}
       >
+        {morning.length > 0 ? (
+          <button
+            type="button"
+            className="morning-pill"
+            aria-expanded={morningOpen}
+            onClick={() => {
+              toTop.current = true;
+              setMorningOpen(!morningOpen);
+            }}
+          >
+            <ChevronRightIcon size={12} />
+            {morningOpen ? "Gizlət" : morningText(morning.filter(isTask), morning.filter(isMeeting))}
+          </button>
+        ) : null}
         <div ref={drag.gridRef} className="day-grid" style={{ height: (last - first) * HOUR_PX }}>
           {Array.from({ length: last - first + 1 }, (_, i) => (
             <div key={i} className="hour" style={{ top: i * HOUR_PX }} aria-hidden="true">
@@ -99,7 +128,7 @@ export function DayGrid({
           <NowLine first={first} last={last} />
           <div className="day-grid-blocks">
             {blocks.map(({ task: item, ...place }) =>
-              "meeting" in item ? (
+              isMeeting(item) ? (
                 <MeetingBlock
                   key={item.id}
                   meeting={item.meeting}

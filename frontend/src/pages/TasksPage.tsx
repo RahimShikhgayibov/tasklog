@@ -11,6 +11,7 @@ import { PlusIcon, RepeatIcon, SearchIcon } from "../components/Icons";
 import { ListChips } from "../components/ListChips";
 import { OverdueBar } from "../components/OverdueBar";
 import { PlanEmpty } from "../components/PlanEmpty";
+import { PlanLegend } from "../components/PlanLegend";
 import { QuickAdd } from "../components/QuickAdd";
 import { Segmented } from "../components/Segmented";
 import { TaskDetail } from "../components/TaskDetail";
@@ -21,7 +22,7 @@ import { planTaskArea } from "../lib/areas";
 import { blockLength, dropTimes, span } from "../lib/dayGrid";
 import { plannedMinutes } from "../lib/labels";
 import { meetingBlocks, meetingsView, readMeetings } from "../lib/meetings";
-import { emptyPlanSummary, groupToday, moveDue, todaySummary, type TodayGroups } from "../lib/today";
+import { emptyPlanSummary, groupToday, moveDue, ofToday, todaySummary, type TodayGroups } from "../lib/today";
 import { hidePlanEmpty, isPlanEmptyHidden, readTodayView, saveTodayView } from "../lib/todayView";
 import { todayQueries } from "../lib/todayCache";
 import { usePhone } from "../lib/usePhone";
@@ -325,6 +326,8 @@ export function TasksPage({ view }: { view: TaskView }) {
           ) : null}
 
           {showPlan && !loading && !main.error && lost ? <CalendarLost since={lost.since} /> : null}
+
+          {today && showPlan && !loading && !main.error ? <PlanLegend tasks={ofToday(today, now)} areaOf={areaOf} /> : null}
 
           {loading ? null : today && showPlan ? (
             main.error ? null : (
