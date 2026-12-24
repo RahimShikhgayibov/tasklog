@@ -112,6 +112,9 @@ export function routinesText(plans: Plan[]): string | null {
   return `${active.length} rutin · ${active.length > 1 ? "ən uzun " : ""}seriya ${best} gün`;
 }
 
+/** Why a plan's task has no date to change (the server refuses another day too). */
+export const PLAN_TASK_STAYS = 'Plan işi başqa günə keçmir: planın "Buraxılanda" ayarı idarə edir.';
+
 /** Beside a plan's task: "kurs · 11/30" or "rutin"; null for another task. */
 export function planMeta(t: Task, plans: Plan[]): string | null {
   const plan = t.planId ? plans.find((p) => p.id === t.planId) : undefined;

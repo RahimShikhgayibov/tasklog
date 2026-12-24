@@ -156,7 +156,7 @@ public sealed class PlanDays(
         if (RowOf(plan, today) is { } row)
         {
             // Moved here on an earlier day: a planning in between clears the blocks of other days.
-            if (row is { Status: PlanDayStatus.Pending, Task: { PlannedStart: null } task } && plan.ProcessedOn != today && IsDueOn(task, today))
+            if (row is { Status: PlanDayStatus.Pending, Task: { PlannedStart: null } task } && plan.ProcessedOn != today)
                 Schedule(plan, task, today);
         }
         else if (PlanRules.IsPlanDay(plan, today) && !(plan.OnMiss == PlanMiss.MoveToNext && HasOpenDay(plan)))
@@ -168,9 +168,8 @@ public sealed class PlanDays(
     }
 
     /// <summary>
-    /// Every open day before today becomes missed. Skip: its task goes, unless
-    /// the user has given it a later deadline. MoveToNext: returns the task,
-    /// which moves on.
+    /// Every open day before today becomes missed. Skip: its task goes.
+    /// MoveToNext: returns the task, which moves on.
     /// </summary>
     private TaskItem? ClosePastDays(AppDbContext db, Plan plan, DateOnly today)
     {
@@ -194,17 +193,16 @@ public sealed class PlanDays(
                 }
             }
 
-            if (task is { DueAt: { } due } && LocalDate(due) <= day.Date) db.Tasks.Remove(task);
+            if (task is not null) db.Tasks.Remove(task);
         }
 
         return moving;
     }
 
-    /// <summary>The missed task becomes the next plan day's: today's or a later one's, not before the deadline the user gave it.</summary>
+    /// <summary>The missed task becomes the next plan day's: today's or a later one's.</summary>
     private void MoveOn(AppDbContext db, Plan plan, TaskItem task, DateOnly today)
     {
-        var from = task.DueAt is { } due ? Later(LocalDate(due), today) : today;
-        var date = PlanRules.PlanDaysFrom(plan, from).First();
+        var date = PlanRules.PlanDaysFrom(plan, today).First();
         if (HasOpenDay(plan) || RowOf(plan, date) is not null)
         {
             db.Tasks.Remove(task);
@@ -257,9 +255,6 @@ public sealed class PlanDays(
         return end < midnight ? end : midnight;
     }
 
-    /// <summary>Is the task still on this day, or has the user moved it?</summary>
-    public bool IsDueOn(TaskItem task, DateOnly date) => task.DueAt is { } due && LocalDate(due) == date;
-
     /// <summary>Pause, finish, delete: the open day goes with its task. What is done stays.</summary>
     public static void RemoveOpenDays(AppDbContext db, Plan plan)
     {
@@ -294,7 +289,7 @@ public sealed class PlanDays(
         var plan = await db.Plans.Include(p => p.Days).FirstOrDefaultAsync(p => p.Id == planId, ct);
         var day = plan?.Days.FirstOrDefault(d => d.TaskId == task.Id);
         if (plan is null || day is null) return;
-        // Deleting what is done, or a task the user kept after its day was closed, changes nothing.
+        // Deleting what is done changes nothing.
         if (status == PlanDayStatus.Missed && day.Status != PlanDayStatus.Pending) return;
 
         var wasComplete = PlanRules.IsComplete(plan);

@@ -9,6 +9,7 @@ using Tasklog.Api.Features.Export;
 using Tasklog.Api.Features.Planner;
 using Tasklog.Api.Features.Plans;
 using Tasklog.Api.Features.Tasks;
+using Tasklog.Api.Features.Telegram;
 
 namespace Tasklog.Api.Tests;
 
@@ -70,10 +71,17 @@ public abstract class PlanTestBase(BotApp bot)
     protected async Task Complete(TaskDto t) => await (await Bot.ApiAsync()).PostAsync<CompleteTaskResponse>($"/api/tasks/{t.Id}/complete");
     protected async Task<PlanDto> Do(PlanDto plan, string action) =>
         await (await Bot.ApiAsync()).PostAsync<PlanDto>($"/api/plans/{plan.Id}/{action}");
-    protected async Task Postpone(TaskDto t, DateTime due) => await (await Bot.ApiAsync()).PutAsync<TaskDto>($"/api/tasks/{t.Id}", new
+    protected async Task<HttpResponseMessage> PutDue(TaskDto t, DateTime? due) => await (await Bot.ApiAsync()).PutAsJsonAsync($"/api/tasks/{t.Id}", new
     {
         title = t.Title, priority = t.Priority.ToString(), dueAt = due, categoryId = t.CategoryId, tags = t.Tags, recurrence = "None"
-    });
+    }, TasklogApp.Json);
+
+    protected static async Task RefusedAsync(HttpResponseMessage response)
+    {
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Equal("Bu plan işidir — başqa günə keçmir, planın 'Buraxılanda' ayarı idarə edir.",
+            (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("title").GetString());
+    }
 
     /// <summary>Morning of a later day; the first request does the day's work.</summary>
     protected async Task NextDay(int days = 1)
@@ -217,22 +225,67 @@ public sealed class PlanDaysTests(BotApp bot) : PlanTestBase(bot), IClassFixture
         Assert.Equal((0, 1, 29, Day.AddDays(29)), (stats.Done, stats.Missed, stats.Remaining, stats.EndDate));
     }
 
-    [Fact]
-    public async Task Skip_leaves_a_task_the_user_has_postponed()
+    [Theory]
+    [InlineData("Skip")]
+    [InlineData("MoveToNext")]
+    public async Task A_plan_task_does_not_leave_its_day(string onMiss)
     {
         await StartAsync();
-        var plan = await New();
+        var plan = await New(("onMiss", onMiss));
+        var task = await OnlyTask();
+
+        await RefusedAsync(await PutDue(task, At(12, day: 1)));
+        await RefusedAsync(await PutDue(task, At(12, day: -1)));
+        await RefusedAsync(await PutDue(task, null));
+        Assert.Equal((At(12), At(12)), ((await OnlyTask()).DueAt, (await OnlyTask()).PlannedStart));
+        Assert.Equal(0, await HistoryLines());
+
+        // Another hour of the day is the user's, to the last minute of the day in Baku.
+        foreach (var due in new[] { At(0), At(18), At(23, 59) })
+        {
+            Assert.Equal(HttpStatusCode.OK, (await PutDue(task, due)).StatusCode);
+            Assert.Equal(due, (await OnlyTask()).DueAt);
+        }
+
+        await NextDay(); // the plan's setting decides
+        Assert.Equal(onMiss == "MoveToNext", (await OnlyTask()).Id == task.Id);
+        Assert.Equal(At(12, day: 1), (await OnlyTask()).DueAt);
+        Assert.Equal(onMiss == "Skip" ? "0:Missed(1) 1:Pending(2)" : "0:Missed 1:Pending(1)", await Rows(plan));
+    }
+
+    [Fact]
+    public async Task A_reopened_plan_task_of_an_earlier_day_is_not_put_into_todays_plan()
+    {
+        var api = await StartAsync();
+        var plan = await New(Water);
         var first = await OnlyTask();
-        await Postpone(first, At(18, day: 1));
-
+        await Complete(first);
         await NextDay();
+        await api.PostAsync<TaskDto>($"/api/tasks/{first.Id}/reopen");
 
-        Assert.Equal([first.Id], (await Tasks()).Where(t => t.PlanNumber == 1).Select(t => t.Id));
-        Assert.Equal(2, (await Tasks()).Count);
-        Assert.Equal("0:Missed(1) 1:Pending(2)", await Rows(plan));
+        await RefusedAsync(await api.PostAsync($"/api/tasks/{first.Id}/place", null));
+        await RefusedAsync(await api.PutAsJsonAsync($"/api/tasks/{first.Id}/block", new { start = At(10, day: 1), end = At(10, 30, day: 1) }, TasklogApp.Json));
+        await RefusedAsync(await PutDue(first, At(23, 59, day: 1)));
 
-        await Complete(first); // done late is done
-        Assert.Equal("0:Done(1) 1:Pending(2)", await Rows(plan));
+        var kept = await api.GetAsync<TaskDto>($"/api/tasks/{first.Id}");
+        Assert.Equal((At(23, 59), null, false), (kept.DueAt, kept.PlannedStart, kept.IsPlanLocked));
+
+        await NextDay(); // still open: missed after all
+        Assert.Equal("0:Missed 1:Missed 2:Pending", await Rows(plan));
+        Assert.NotEqual(first.Id, (await OnlyTask()).Id);
+    }
+
+    [Fact]
+    public async Task Todays_plan_task_can_be_placed_and_dragged()
+    {
+        var api = await StartAsync();
+        await New(Water);
+        var task = await OnlyTask();
+
+        Assert.NotNull((await api.PostAsync<TaskDto>($"/api/tasks/{task.Id}/place")).PlannedStart);
+        var dragged = await api.PutAsync<TaskDto>($"/api/tasks/{task.Id}/block", new { start = At(15), end = At(15, 30) });
+
+        Assert.Equal((At(23, 59), At(15), true), (dragged.DueAt, dragged.PlannedStart, dragged.IsPlanLocked));
     }
 
     [Fact]
@@ -444,7 +497,7 @@ public sealed class PlanDaysTests(BotApp bot) : PlanTestBase(bot), IClassFixture
         await New();
         var task = await api.PostAsync<TaskDto>("/api/tasks", new { title = "Zəng", dueAt = At(23, 59) });
 
-        await Postpone(task, At(20)); // an edit places the task only when the day is planned
+        await PutDue(task, At(20)); // an edit places the task only when the day is planned
 
         Assert.Null((await api.GetAsync<TaskDto>($"/api/tasks/{task.Id}")).PlannedStart);
     }
@@ -635,20 +688,16 @@ public sealed class PlanEndpointTests(BotApp bot) : PlanTestBase(bot), IClassFix
     }
 
     [Fact]
-    public async Task An_edit_leaves_a_done_task_and_a_task_the_user_moved()
+    public async Task An_edit_leaves_a_done_task()
     {
         var api = await StartAsync();
         var plan = await New();
-        var task = await OnlyTask();
-        await Postpone(task, At(20, day: 1));
+        await Complete(await OnlyTask());
 
-        await api.PutAsync<PlanDto>($"/api/plans/{plan.Id}", Body(("title", "Vitamin"), ("fixedTime", "18:00")));
-        var moved = await OnlyTask();
-        Assert.Equal(("Vitamin", At(20, day: 1)), (moved.Title, moved.DueAt));
+        await api.PutAsync<PlanDto>($"/api/plans/{plan.Id}", Body(("title", "Başqa ad"), ("fixedTime", "18:00")));
 
-        await Complete(moved);
-        await api.PutAsync<PlanDto>($"/api/plans/{plan.Id}", Body(("title", "Başqa ad")));
-        Assert.Equal("Vitamin", Assert.Single(await Tasks("all")).Title);
+        var done = Assert.Single(await Tasks("all"));
+        Assert.Equal(("Dərman kursu", At(12)), (done.Title, done.DueAt));
     }
 
     [Fact]
@@ -744,6 +793,104 @@ public sealed class PlanEndpointTests(BotApp bot) : PlanTestBase(bot), IClassFix
     {
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
         Assert.Equal(message, (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("title").GetString());
+    }
+}
+
+/// <summary>The bot's buttons leave the tasks of courses and routines on their day.</summary>
+public sealed class PlanBotTests(BotApp bot) : PlanTestBase(bot), IClassFixture<BotApp>
+{
+    private const string Stays = "Bu plan işidir — sabaha keçmir, planın 'Buraxılanda' ayarı idarə edir.";
+
+    [Fact]
+    public async Task Move_the_rest_leaves_plan_tasks()
+    {
+        var api = await StartAsync();
+        await New();
+        await New(Water);
+        await api.PostAsync<TaskDto>("/api/tasks", new { title = "Zəng", dueAt = At(18) });
+        Bot.Telegram.Clear();
+
+        await Bot.PressAsync($"r:{Day:yyyy-MM-dd}");
+
+        var due = (await Tasks()).ToDictionary(t => t.Title, t => t.DueAt);
+        Assert.Equal((At(18, day: 1), At(12), At(23, 59)), (due["Zəng"], due["Dərman kursu"], due["Səhər su"]));
+        var text = Assert.Single(Bot.Telegram.Edits).Text;
+        Assert.Contains("<b>1 iş</b> sabaha keçirildi", text);
+        Assert.Contains("2 plan işi yerində qaldı", text);
+        Assert.DoesNotContain("Səhər su", text);
+
+        // Pressed again, only the plans' tasks are left: nothing is moved, and it says why.
+        Bot.Telegram.Clear();
+        await Bot.PressAsync("r:today");
+        Assert.Contains("2 plan işi yerində qaldı", Assert.Single(Bot.Telegram.Edits).Text);
+        Assert.Equal(At(12), (await Tasks()).Single(t => t.Title == "Dərman kursu").DueAt);
+    }
+
+    [Fact]
+    public async Task Tomorrow_is_not_offered_for_a_plan_task()
+    {
+        var api = await StartAsync();
+        await New();
+        var plan = await OnlyTask();
+        var other = await api.PostAsync<TaskDto>("/api/tasks", new { title = "Zəng", dueAt = At(18) });
+
+        Assert.Equal([$"d:{plan.Id}"], await Now(12)); // its block is running
+        await Complete(plan);
+        Assert.Equal([$"d:{other.Id}", $"t:{other.Id}"], await Now(12, 10));
+
+        // Without a block too, and in the message the kind button draws again.
+        await New(Water);
+        var water = (await Tasks()).Single(t => t.PlanId is not null);
+        await Complete(other);
+        Assert.Equal([$"d:{water.Id}"], await Now(12, 15));
+        Bot.Telegram.Clear();
+        await Bot.PressAsync($"k:{water.Id}");
+        Assert.DoesNotContain($"t:{water.Id}", Assert.Single(Bot.Telegram.Edits).Keyboard.Data());
+
+        async Task<IReadOnlyList<string>> Now(int hour, int minute = 0)
+        {
+            Bot.Clock.SetUtcNow(At(hour, minute));
+            Bot.Telegram.Clear();
+            await Bot.SayAsync("/indi");
+            return Assert.Single(Bot.Telegram.Sent).Keyboard.Data();
+        }
+    }
+
+    [Fact]
+    public async Task Tomorrow_on_an_old_message_changes_nothing_and_says_why()
+    {
+        await StartAsync();
+        await New();
+        var task = await OnlyTask();
+        Bot.Telegram.Clear();
+
+        await Bot.PressAsync($"t:{task.Id}");
+
+        Assert.Equal((At(12), At(12)), ((await OnlyTask()).DueAt, (await OnlyTask()).PlannedStart));
+        Assert.Equal(Stays, Assert.Single(Bot.Telegram.Answers).Text);
+        var edit = Assert.Single(Bot.Telegram.Edits);
+        Assert.Contains(Stays, edit.Text);
+        Assert.Equal([$"d:{task.Id}"], edit.Keyboard.Data()); // the button is gone
+        Assert.Equal(0, await HistoryLines());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task The_evening_summary_offers_to_move_only_when_something_can(bool withOther)
+    {
+        var api = await StartAsync();
+        await Bot.SayAsync("/start");
+        await New(Water);
+        if (withOther) await api.PostAsync<TaskDto>("/api/tasks", new { title = "Zəng", dueAt = At(18) });
+        Bot.Clock.SetUtcNow(At(21, 30));
+        Bot.Telegram.Clear();
+
+        await ActivatorUtilities.CreateInstance<BotScheduler>(Bot.Factory.Services).SendIfDueAsync(BotMessageKind.EveningSummary, CancellationToken.None);
+
+        var summary = Assert.Single(Bot.Telegram.Sent);
+        Assert.Contains($"Açıq qalan: <b>{(withOther ? 2 : 1)}</b>", summary.Text);
+        Assert.Equal(withOther ? [$"r:{Day:yyyy-MM-dd}"] : Array.Empty<string>(), summary.Keyboard.Data());
     }
 }
 

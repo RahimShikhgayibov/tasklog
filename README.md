@@ -193,6 +193,7 @@ Plan sahədəki təkrarlanan öhdəlikdir. **Kurs** müəyyən sayda dəfədən 
 
 - **Yalnız bu günün işi yaranır** (`Features/Plans/PlanDays.cs`). Dövri iş yoxdur: gün dəyişəndən sonra ilk sorğu (sayt, Telegram və ya səhər brifi) keçmiş günləri bağlayır və bu günün işini yaradır. Gün dəyişməyibsə, bazaya sorğu getmir. Server bir neçə gün yatıbsa, hər plan günü bir dəfə bağlanır.
 - **Buraxılan gün:** "Keç" seçilibsə, edilməmiş iş silinir və gün kursun bir dəfəsi sayılır; "Sabaha keçir" seçilibsə, eyni iş növbəti plan gününə keçir və kurs uzanır.
+- **Plan işi başqa günə əllə keçmir**, bunu yalnız "Buraxılanda" ayarı idarə edir: son tarixi başqa günə dəyişən sorğu 409 alır (eyni gün daxilində saat dəyişə bilər), botda belə işin **⏭️ Sabah** düyməsi yoxdur və **⏭️ Qalanları sabaha keçir** onu atlayır, saytda tarixi yalnız oxunur.
 - **Fasilə** günləri sayılmır. Planı silmək edilmiş işləri silmir, onlar adi iş kimi qalır. Planı olan sahəni ləğv etmək olmur.
 - Plan işləri avtoplanın gündəlik limitinə sayılmır, Google Calendar-a yazılmır, sistemin onları yaratması, silməsi və köçürməsi tarixçədə görünmür.
 - Günlərin sayılması serverdə (`PlanRules.cs`) və saytda (`lib/plans.ts`) eynidir; hər ikisi `shared/plan-schedule-cases.json` ilə yoxlanır.

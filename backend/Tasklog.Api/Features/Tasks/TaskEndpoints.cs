@@ -193,6 +193,7 @@ public static class TaskEndpoints
         if (req.CategoryId is { } catId)
             validation.Require(await db.Categories.AnyAsync(c => c.Id == catId, ct), "categoryId", "Kateqoriya tapılmadı.");
         if (!validation.IsValid) return validation.ToResult();
+        if (ops.LeavesPlanDay(task, req.DueAt)) return Problems.Conflict(TaskOperations.PlanDayRefusal);
 
         task.Title = req.Title.Trim();
         // null = not sent (an older client): keep the current value.
@@ -239,6 +240,7 @@ public static class TaskEndpoints
             TaskOperations.PlaceOutcome.Placed => Results.Ok(result.Task.ToDto()),
             TaskOperations.PlaceOutcome.Completed => Problems.Conflict("Bu iş artıq tamamlanıb"),
             TaskOperations.PlaceOutcome.NotToday => Problems.Conflict("Bu iş bu günə aid deyil"),
+            TaskOperations.PlaceOutcome.PlanDay => Problems.Conflict(TaskOperations.PlanDayRefusal),
             _ => Problems.Conflict(
                 result.Reason == UnplannedReason.NoTimeBeforeDeadline
                     ? "Bu gün son tarixdən əvvəl boş vaxt qalmayıb"
@@ -278,6 +280,7 @@ public static class TaskEndpoints
             null => Results.NotFound(),
             TaskOperations.PlaceOutcome.Placed => Results.Ok(result.Task.ToDto()),
             TaskOperations.PlaceOutcome.Completed => Problems.Conflict("Bu iş artıq tamamlanıb"),
+            TaskOperations.PlaceOutcome.PlanDay => Problems.Conflict(TaskOperations.PlanDayRefusal),
             _ => Problems.Conflict("Bu iş bu günə aid deyil")
         };
 

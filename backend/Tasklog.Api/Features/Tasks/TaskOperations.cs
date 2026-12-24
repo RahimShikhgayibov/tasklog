@@ -5,6 +5,7 @@ using Tasklog.Api.Domain;
 using Tasklog.Api.Features.Calendar;
 using Tasklog.Api.Features.Planner;
 using Tasklog.Api.Features.Plans;
+using Tasklog.Api.Features.Telegram;
 
 namespace Tasklog.Api.Features.Tasks;
 
@@ -16,8 +17,12 @@ namespace Tasklog.Api.Features.Tasks;
 /// Never use ExecuteUpdate/ExecuteDelete here: they bypass the history.
 /// </summary>
 public sealed class TaskOperations(
-    AppDbContext db, TimeProvider clock, DayPlanService planner, PlannerOptions planOptions, CalendarSync calendar)
+    AppDbContext db, TimeProvider clock, DayPlanService planner, PlannerOptions planOptions, CalendarSync calendar,
+    TelegramSettings settings)
 {
+    /// <summary>The 409 of every way to move a plan's task: see <see cref="LeavesPlanDay"/>.</summary>
+    public const string PlanDayRefusal = "Bu plan işidir — başqa günə keçmir, planın 'Buraxılanda' ayarı idarə edir.";
+
     public sealed record CreateResult(TaskItem? Task, Validation Validation);
 
     public sealed record CompleteResult(TaskItem Task, TaskItem? NextOccurrence, bool WasAlreadyCompleted);
@@ -128,15 +133,30 @@ public sealed class TaskOperations(
         return task;
     }
 
+    /// <summary>
+    /// Would this deadline take a course's or a routine's task off its day? That
+    /// is never allowed: what happens to a day not done is the plan's setting
+    /// ("Buraxılanda"). Another hour of the same day is fine. The day is the
+    /// plans' day (Telegram__TimeZone), wherever the browser is.
+    /// </summary>
+    public bool LeavesPlanDay(TaskItem task, DateTime? dueUtc) =>
+        task.PlanId is not null && DayOf(task.DueAt) != DayOf(dueUtc?.ToUniversalTime());
+
+    private DateOnly? DayOf(DateTime? utc) => utc is { } at ? TimeZoneResolver.LocalDate(at, settings.TimeZone) : null;
+
+    /// <param name="Refused">Nothing was changed: see <see cref="LeavesPlanDay"/>.</param>
+    public sealed record DueResult(TaskItem Task, bool Refused);
+
     /// <summary>Moves the deadline (null = no deadline). Null when the task does not exist.</summary>
-    public async Task<TaskItem?> SetDueAsync(Guid id, DateTime? dueUtc, TimeZoneInfo tz, CancellationToken ct)
+    public async Task<DueResult?> SetDueAsync(Guid id, DateTime? dueUtc, TimeZoneInfo tz, CancellationToken ct)
     {
         var task = await FindAsync(id, ct);
         if (task is null) return null;
+        if (LeavesPlanDay(task, dueUtc)) return new DueResult(task, Refused: true);
 
         task.DueAt = dueUtc?.ToUniversalTime();
         await SaveAsync(task, tz, ct); // the interceptor logs "DueAt" in the history
-        return task;
+        return new DueResult(task, Refused: false);
     }
 
     /// <summary>Changes the kind (the bot's ⚡/🎯 button); logged in the history. Null when the task does not exist.</summary>
@@ -232,7 +252,7 @@ public sealed class TaskOperations(
         task.PlannedStart is { } start && task.PlannedEnd is not null
         && TimeZoneResolver.LocalDate(start, tz) == TimeZoneResolver.LocalDate(nowUtc, tz);
 
-    public enum PlaceOutcome { Placed, Completed, NotToday, NoRoom }
+    public enum PlaceOutcome { Placed, Completed, NotToday, PlanDay, NoRoom }
 
     /// <param name="Reason">Why there is no room (<see cref="PlaceOutcome.NoRoom"/> only).</param>
     public sealed record PlaceResult(PlaceOutcome Outcome, TaskItem Task, UnplannedReason? Reason = null);
@@ -242,7 +262,8 @@ public sealed class TaskOperations(
     /// <see cref="DayPlanService.PlaceOnRequestAsync"/>). A task without a
     /// deadline, or due before today, becomes today's: at the same clock time,
     /// or 23:59. The block is not locked. No room: nothing is saved. A task
-    /// that already has a block today keeps it. Null when it does not exist.
+    /// that already has a block today keeps it. A plan's task of an earlier day
+    /// (reopened) stays there. Null when it does not exist.
     /// </summary>
     public async Task<PlaceResult?> PlaceOnRequestAsync(Guid id, TimeZoneInfo tz, CancellationToken ct)
     {
@@ -254,6 +275,7 @@ public sealed class TaskOperations(
         if (HasBlockToday(task, now, tz)) return new PlaceResult(PlaceOutcome.Placed, task);
 
         if (DueForToday(task, now, tz) is not { } due) return new PlaceResult(PlaceOutcome.NotToday, task);
+        if (LeavesPlanDay(task, due)) return new PlaceResult(PlaceOutcome.PlanDay, task);
 
         var wasLocked = task.IsPlanLocked;
         if (await planner.PlaceOnRequestAsync(task, due, now, tz, ct) is { } reason)
@@ -278,6 +300,7 @@ public sealed class TaskOperations(
 
         var now = clock.GetUtcNow().UtcDateTime;
         if (DueForToday(task, now, tz) is not { } due) return new PlaceResult(PlaceOutcome.NotToday, task);
+        if (LeavesPlanDay(task, due)) return new PlaceResult(PlaceOutcome.PlanDay, task);
 
         task.DueAt = due;
         task.PlannedStart = startUtc;
@@ -303,7 +326,7 @@ public sealed class TaskOperations(
             if (day == today) return due;
         }
 
-        return Telegram.BotTexts.SameTimeOn(today, task.DueAt, tz);
+        return BotTexts.SameTimeOn(today, task.DueAt, tz);
     }
 
     /// <summary>

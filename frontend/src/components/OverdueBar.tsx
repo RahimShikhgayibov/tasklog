@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { Task } from "../api/types";
-import { overdueCount } from "../lib/today";
+import { movable, overdueCount } from "../lib/today";
+import { PLAN_TASK_STAYS } from "../lib/plans";
 import { usePhone } from "../lib/usePhone";
 import { useOffWhileWaking } from "../lib/waking";
 import { BottomSheet } from "./BottomSheet";
@@ -27,6 +28,7 @@ export function OverdueBar({ tasks, onMove, onOpen }: Props) {
 
   if (empty) return null;
   const count = overdueCount(tasks);
+  const all = movable(tasks);
 
   if (!phone) {
     return (
@@ -44,7 +46,7 @@ export function OverdueBar({ tasks, onMove, onOpen }: Props) {
             </span>
           ))}
         </span>
-        <MoveButtons tasks={tasks} onMove={onMove} />
+        {all.length > 0 ? <MoveButtons tasks={all} onMove={onMove} /> : null}
       </section>
     );
   }
@@ -75,16 +77,24 @@ export function OverdueBar({ tasks, onMove, onOpen }: Props) {
                   <span className="grow">{t.title}</span>
                   <ChevronRightIcon size={16} />
                 </button>
-                <span className="row gap-8">
-                  <MoveButtons tasks={[t]} onMove={onMove} name={t.title} />
-                </span>
+                {t.planId ? (
+                  <span className="muted small">{PLAN_TASK_STAYS}</span>
+                ) : (
+                  <span className="row gap-8">
+                    <MoveButtons tasks={[t]} onMove={onMove} name={t.title} />
+                  </span>
+                )}
               </li>
             ))}
           </ul>
-          <p className="muted small">Hamısı:</p>
-          <div className="row gap-8 overdue-all">
-            <MoveButtons tasks={tasks} onMove={onMove} />
-          </div>
+          {all.length > 0 ? (
+            <>
+              <p className="muted small">Hamısı:</p>
+              <div className="row gap-8 overdue-all">
+                <MoveButtons tasks={all} onMove={onMove} />
+              </div>
+            </>
+          ) : null}
         </BottomSheet>
       ) : null}
     </>

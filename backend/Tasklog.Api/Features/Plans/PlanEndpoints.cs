@@ -131,11 +131,8 @@ public static class PlanEndpoints
                 open.Date = PlanRules.PlanDaysFrom(plan, from).First();
                 days.Schedule(plan, task, open.Date);
             }
-            else if (days.IsDueOn(task, today)) // else the user has moved it: its time is theirs
-            {
-                if (plan.TimeMode != oldMode || plan.FixedTime != oldTime) days.Schedule(plan, task, today);
-                else if (plan.DurationMinutes != oldMinutes && task.PlannedStart is { } from) task.PlannedEnd = days.BlockEnd(from, plan.DurationMinutes);
-            }
+            else if (plan.TimeMode != oldMode || plan.FixedTime != oldTime) days.Schedule(plan, task, today);
+            else if (plan.DurationMinutes != oldMinutes && task.PlannedStart is { } from) task.PlannedEnd = days.BlockEnd(from, plan.DurationMinutes);
 
             return null;
         });

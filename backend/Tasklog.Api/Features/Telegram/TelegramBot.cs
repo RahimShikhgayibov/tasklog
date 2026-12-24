@@ -306,7 +306,8 @@ public sealed class TelegramBot(
             return new ButtonResult("Artıq tamamlanıb.", $"✅ Artıq tamamlanıb: {title}");
 
         var due = BotTexts.TomorrowSameTime(task.DueAt, Now, Tz);
-        await tasks.SetDueAsync(id, due, Tz, ct);
+        if (await tasks.SetDueAsync(id, due, Tz, ct) is { Refused: true }) // the button of an old message
+            return new ButtonResult(BotTexts.PlanTaskStays, $"{title}\n{BotTexts.PlanTaskStays}", InlineKeyboard.Row(BotTexts.DoneButton(id)));
         return new ButtonResult("Sabaha keçdi ⏭️", $"⏭️ Sabaha keçdi: {title} · {BotTexts.Due(due, Now, Tz)}");
     }
 
@@ -339,23 +340,29 @@ public sealed class TelegramBot(
     /// "⏭️ Qalanları sabaha keçir" under the evening summary of <paramref name="day"/>:
     /// the open tasks due by the end of that day (overdue ones included) move to
     /// the day after it, at the same clock time. Pressed at 00:30, yesterday's
-    /// leftovers move to today, not to tomorrow.
+    /// leftovers move to today, not to tomorrow. The tasks of courses and
+    /// routines stay: what happens to them is their plan's setting.
     /// </summary>
     private async Task<ButtonResult> MoveRestToNextDayAsync(DateOnly day, CancellationToken ct)
     {
         var agenda = await TodayAgenda.LoadAsync(db, Now, Tz, ct, day);
-        if (agenda.Tasks.Count == 0)
-            return new ButtonResult("Keçiriləcək iş yoxdur.", "🌙 Keçiriləcək açıq iş qalmayıb 🎉");
+        var moving = agenda.Tasks.Where(t => t.PlanId is null).ToList();
+        var staying = agenda.Tasks.Count - moving.Count;
+        var stayingLine = staying > 0 ? $"\n{staying} plan işi yerində qaldı: onları planın 'Buraxılanda' ayarı idarə edir." : "";
+        if (moving.Count == 0)
+            return new ButtonResult("Keçiriləcək iş yoxdur.",
+                staying > 0 ? $"🌙 Keçiriləcək iş yoxdur.{stayingLine}" : "🌙 Keçiriləcək açıq iş qalmayıb 🎉");
 
         var target = day.AddDays(1);
-        foreach (var t in agenda.Tasks)
+        foreach (var t in moving)
             await tasks.SetDueAsync(t.Id, BotTexts.SameTimeOn(target, t.DueAt, Tz), Tz, ct);
 
-        var sb = new StringBuilder($"🌙 <b>{agenda.Tasks.Count} iş</b> {BotTexts.MovedTo(target, Now, Tz)} keçirildi:");
-        foreach (var t in agenda.Tasks.Take(BotTexts.MaxListButtons))
+        var sb = new StringBuilder($"🌙 <b>{moving.Count} iş</b> {BotTexts.MovedTo(target, Now, Tz)} keçirildi:");
+        foreach (var t in moving.Take(BotTexts.MaxListButtons))
             sb.Append($"\n• {BotTexts.Escape(BotTexts.Short(t.Title, 80))}");
-        if (agenda.Tasks.Count > BotTexts.MaxListButtons)
-            sb.Append($"\n+{agenda.Tasks.Count - BotTexts.MaxListButtons} daha");
+        if (moving.Count > BotTexts.MaxListButtons)
+            sb.Append($"\n+{moving.Count - BotTexts.MaxListButtons} daha");
+        sb.Append(stayingLine);
 
         return new ButtonResult("Keçirildi ⏭️", sb.ToString());
     }
