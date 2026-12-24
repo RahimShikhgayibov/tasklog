@@ -66,6 +66,12 @@ public class TaskItem : IHasTimestamps
     /// </summary>
     public string? CalendarEventId { get; set; }
 
+    /// <summary>The plan that made this task (see <see cref="Plan"/>). Null for every other task, and once the plan is deleted.</summary>
+    public Guid? PlanId { get; set; }
+
+    /// <summary>Which time of the course this is, e.g. 11 of 30. Written when the task is made, then never changed.</summary>
+    public int? PlanNumber { get; set; }
+
     public List<SubTask> SubTasks { get; set; } = [];
 
     /// <summary>Takes the block away; a lock never outlives its block.</summary>
@@ -120,6 +126,68 @@ public class Area : IHasTimestamps
 
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
+}
+
+/// <summary>
+/// A repeating commitment in an area: a course (so many times, then it ends)
+/// or a routine (no end). On each of its days it puts one task into "Bu gün":
+/// see <see cref="Features.Plans.PlanDays"/>. Not in the history.
+/// </summary>
+public class Plan : IHasTimestamps
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    public Guid AreaId { get; set; }
+    public Area? Area { get; set; }
+    public required string Title { get; set; }
+    public PlanKind Kind { get; set; }
+
+    public PlanSchedule Schedule { get; set; }
+
+    /// <summary>Monday = 1, Tuesday = 2, … Sunday = 64. Only with <see cref="PlanSchedule.Weekdays"/>.</summary>
+    public int? Weekdays { get; set; }
+
+    /// <summary>2–7, counted from <see cref="StartDate"/>. Only with <see cref="PlanSchedule.EveryNDays"/>.</summary>
+    public int? IntervalDays { get; set; }
+
+    public PlanTimeMode TimeMode { get; set; }
+
+    /// <summary>Local. Only with <see cref="PlanTimeMode.Fixed"/>.</summary>
+    public TimeOnly? FixedTime { get; set; }
+
+    public int DurationMinutes { get; set; }
+
+    /// <summary>How many times the course is done. Null for a routine.</summary>
+    public int? Length { get; set; }
+
+    public DateOnly StartDate { get; set; }
+    public PlanMiss OnMiss { get; set; }
+    public PlanStatus Status { get; set; }
+    public DateTime? FinishedAt { get; set; }
+
+    /// <summary>
+    /// The last day looked at while the plan was active. Tells the days the
+    /// server slept through (missed) from those of a pause (not counted).
+    /// </summary>
+    public DateOnly? ProcessedOn { get; set; }
+
+    public List<PlanDay> Days { get; set; } = [];
+
+    public DateTime CreatedAt { get; set; }
+    public DateTime UpdatedAt { get; set; }
+}
+
+/// <summary>One calendar day of a plan; at most one row per day.</summary>
+public class PlanDay
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    public Guid PlanId { get; set; }
+    public DateOnly Date { get; set; }
+    public PlanDayStatus Status { get; set; }
+    public Guid? TaskId { get; set; }
+    public TaskItem? Task { get; set; }
+
+    /// <summary>Which time of the course; null for a routine and for a missed day whose task moved on.</summary>
+    public int? Number { get; set; }
 }
 
 /// <summary>A one-time data change that has been made: see <see cref="Data.DataSteps"/>.</summary>
